@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — wide-area coverage and protocol research agenda (2026-12-02)
+
+- Extend single-source coverage prediction to a 15 km radius, with 500 m grid spacing selected automatically for that radius. Keep the 10,000-cell and 4-million-profile-sample limits.
+- Separate the physical source placement boundary (origin +/-15 km per axis) from the virtual receiving grid, while keeping the existing projection and path model. Add a regression test for off-origin coverage and computation limits.
+- Record the operator-reported completion of two 15 km GSI-backed maps (Akeno and Nakayama); these are predictions, not measured coverage. All 75 regression tests passed on Windows (4.261 s).
+- Document the four AFP research objectives and proposed protocol experiments. No time synchronization, dynamic routing, role election or scheduling implementation is introduced by this update.
+
 ## v0.7 — public repository layout and documentation revision (2026-11-26)
 
 - Make the parent project website prominent in both READMEs.

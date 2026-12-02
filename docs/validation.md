@@ -1,5 +1,11 @@
 # Validation and evidence / 検証記録
 
+## Wide-area coverage update (2026-12-02)
+
+The project operator reported successful completion of two real GSI-backed coverage calculations at a 15 km radius, from Akeno and Nakayama. The study compares hypothetical antenna placements (3 m and 10 m above ground respectively); it is not a controlled comparison of terrain alone, nor measured radio coverage. See [Field Note 005](https://akeno-data-field.kenkoichiban.jp/notes/field-note-005/).
+
+The update adds a regression test for a source offset from the field origin, a 15 km / 500 m grid, valid receivers beyond the source placement boundary, and rejection of requests exceeding the radius, placement and computation limits. On 2026-12-02 the project operator ran `python -m unittest discover -v` on Windows (Python 3.15 series) after restoring the repository baseline and applying the coverage patch: 75/75 tests passed in 4.261 s, including `test_wide_coverage_off_origin`. The coverage changes were committed as `f81eab5`. The HTTP 400/403/404 responses were expected negative-path tests; ResourceWarning messages did not cause failures. The prior 74-test baseline below is historical evidence. No new RF hardware measurements or independent GSI reproduction are claimed.
+
 ## Baseline integrity (public package preparation, 2026-11-26)
 
 The original public package was extracted from `afp-lab-v0.7.zip` (SHA-256 `60c2083ca610faa4386e3554915178cb6772680e99f9a06ae454fddfa1bf6eb6`). At the initial packaging step, all 34 original executable Python/HTML files, sample JSON and JSONL files outside generated `results/` were checked byte-for-byte against that archive. The original public-package test log is preserved under `history/`.

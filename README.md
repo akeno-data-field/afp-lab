@@ -20,16 +20,29 @@ AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying
 
 AFP Lab is the technical research repository of the broader field project. The activity website introduces our questions, observations and discoveries to residents and general readers. This repository is for developers and researchers who want to inspect the implementation, reproduce experiments, discuss assumptions and contribute. Contributions are welcome even if you use Meshtastic, LoRaWAN or another radio system rather than AFP.
 
-## Current baseline: v0.7
+## AFP research objectives
+
+Can adding participating nodes make the shared network more resilient, rather than merely increasing traffic? The [Nakayama field visit (Field Note 005)](https://akeno-data-field.kenkoichiban.jp/notes/field-note-005/) motivated a new research agenda:
+
+| Objective | Goal |
+| --- | --- |
+| **Self-organizing** | Discover neighbors and form a network with useful roles. |
+| **Self-coordinating** | Coordinate routes and transmission timing with limited airtime. |
+| **Self-healing** | Recover from failed nodes and links where alternatives exist. |
+| **Scalable** | Convert new participation into useful coverage, path diversity and resilience. |
+
+These are research objectives, not implemented AFP features or a guarantee that adding nodes always improves performance. See the [protocol research agenda](docs/protocol-research.md) for the planned timing, discovery, role selection and distributed scheduling experiments and RFC references.
+
+## Current baseline: v0.7 (with wide-area coverage update)
 
 ![Coverage Map with synthetic terrain and background, not a real field measurement](docs/images/coverage-synthetic.png)
 
 *Map Planner v0.7 browser fixture: synthetic terrain and background, example coordinates only. This is a deterministic prediction, not measured coverage. The UI is currently mainly Japanese.*
 
 - Python 3.10+, standard library only; no package installation or radio hardware required for simulations.
-- 8 bundled scenarios; 74 automated tests. Verified on Windows (Python 3.15 series) by the project and on Linux in the packaging environment.
+- 8 bundled scenarios; all 75 automated tests passed on Windows (Python 3.15 series) on 2026-12-02 (4.261 s). The earlier 74-test baseline also passed on Linux in the packaging environment.
 - E220-inspired virtual UART radio, independent node clocks, local/field JSONL streams, offline collection and a browser-based Network Observatory.
-- GSI DEM acquisition/cache with tile hashes, frozen link profiles, configurable region, placement editor and single-base coverage overlay. A real GSI-backed 1,961-cell calculation completed on Windows.
+- GSI DEM acquisition/cache with tile hashes, frozen link profiles, configurable region, placement editor and single-base coverage overlay. A real GSI-backed 1,961-cell calculation completed on Windows; the project operator subsequently completed two 15 km radius coverage maps.
 
 **Research software, not production firmware.** No physical AFP radio driver or MCU firmware is included. AFP does not implement authenticated encryption, automatic retries, dynamic routes, time synchronization, or a regulatory compliance engine. Predictions are not calibrated; do not rely on this software for emergency communications or safety-critical decisions. No radio transmission is performed by the included code.
 
@@ -54,7 +67,7 @@ python -m afp_lab.lab --collect experiments/demo/traces/01 experiments/demo/trac
 python -m afp_lab.planner --open
 ```
 
-Open <http://127.0.0.1:8765/> if needed. The default field is an illustrative three-node layout near Akeno, not installed equipment or private home locations. Select or add a base node. In the Coverage Map panel choose the source, radius (start with 3 km), grid spacing (200 m) and receiving antenna height (1.5 m). Run the calculation and click a cell for the estimated RSSI and path profile. Change color thresholds without recomputing; add candidate nodes while retaining the overlay. Results are saved under `experiments/planner/coverage/`.
+Open <http://127.0.0.1:8765/> if needed. The default field is an illustrative three-node layout near Akeno, not installed equipment or private home locations. Select or add a base node. In the Coverage Map panel choose the source, radius (start with 3 km), grid spacing (200 m) and receiving antenna height (1.5 m). Run the calculation and click a cell for the estimated RSSI and path profile. Change color thresholds without recomputing; add candidate nodes while retaining the overlay. Results are saved under `experiments/planner/coverage/`. For a 15 km radius, start with 500 m grid spacing and a 10 m profile step; computation limits still apply.
 
 The planner runs locally. Background map and DEM tile requests use the Geospatial Information Authority of Japan (GSI); internet access is required for uncached tiles. Use `--cache PATH` to reuse an existing DEM cache; `--config PATH` loads a Field JSON. `--offline` limits DEM acquisition to the cache, not browser map requests. Saved coverage JSON is not yet directly reloadable as an overlay. Read the [user guide](docs/usage.md) and [data/privacy notes](docs/data-and-privacy.md).
 
@@ -64,7 +77,7 @@ The planner runs locally. Background map and DEM tile requests use the Geospatia
 afp-lab/
   afp_lab/              Python package (protocol, simulation, terrain, tools)
     web/                Map Planner and Observatory HTML templates
-  tests/                74 automated tests
+  tests/                75 automated tests
   configs/
     geography/          Field catalog and sample layout
     scenarios/          Eight repeatable scenarios
@@ -80,6 +93,7 @@ Run the tools from the repository root using `python -m afp_lab.lab`, `python -m
 | Document | Content |
 | --- | --- |
 | [Design evolution (EN)](docs/design-evolution.md) / [設計の進化 (JA)](docs/design-evolution.ja.md) | Seven architecture diagrams, questions, decisions and evidence from v0.1–v0.7 |
+| [Protocol research agenda](docs/protocol-research.md) | Four AFP research objectives, planned comparisons and RFC references |
 | [Architecture and contracts](docs/architecture.md) | Packet layout, radio abstraction, experiment recording, terrain and coverage |
 | [E220 investigation / research questions](docs/e220-research.md) | Source-review observations and bench-test proposals, not confirmed hardware bugs |
 | [Field Engineering](docs/field-engineering.md) | Research agenda for safe, maintainable physical infrastructure |
