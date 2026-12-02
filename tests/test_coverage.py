@@ -39,6 +39,22 @@ class TestCoverage(unittest.TestCase):
         with self.assertRaises(ValueError):plan(self.raw,dict(self.request,radius_m=10000,spacing_m=200))
         self.raw['nodes'][1]['lon']+=.18
         with self.assertRaises(ValueError):plan(self.raw,self.request)
+    def test_wide_coverage_off_origin(self):
+        g=self.raw['geography'];g['profile_step_m']=10
+        src=self.raw['nodes'][1]
+        src['lat'],src['lon']=latlon(12000,0,g['origin_lat'],g['origin_lon'])
+        req=dict(self.request,radius_m=15000,spacing_m=500)
+        p=plan(self.raw,req)
+        self.assertEqual(p['cell_count'],2821)
+        self.assertLess(p['profile_sample_count'],4000000)
+        self.assertAlmostEqual(endpoint(p,30,60)['x'],27000,places=2)
+        for bad in [dict(req,radius_m=15001),dict(req,spacing_m=200)]:
+            with self.assertRaises(ValueError):plan(self.raw,bad)
+        g['profile_step_m']=5
+        with self.assertRaisesRegex(ValueError,'Computation limit'):plan(self.raw,req)
+        g['profile_step_m']=10
+        src['lat'],src['lon']=latlon(16000,0,g['origin_lat'],g['origin_lon'])
+        with self.assertRaisesRegex(ValueError,'source exceeds field extent'):plan(self.raw,req)
     def test_missing_elevation_is_unknown_not_zero(self):
         src=self.raw['nodes'][1]
         class Missing:

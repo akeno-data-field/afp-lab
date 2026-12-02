@@ -5,6 +5,8 @@ import math
 from .field_config import check_field
 from .terrain import number, xy, latlon, path_model, propagation_settings, link_profile
 
+MAX_RADIUS_M=15000
+MAX_SOURCE_OFFSET_M=15000
 MAX_CELLS=10000
 MAX_SAMPLES=4_000_000
 MODEL='fspl-dominant-knife-edge-v1'
@@ -20,13 +22,16 @@ def plan(raw,request):
     if node is None: raise ValueError('Coverage source node not found')
     g=raw['geography']; lat0=g['origin_lat'];lon0=g['origin_lon']
     settings=propagation_settings(g); step=number(g.get('profile_step_m',10),'profile_step_m',5,100)
-    radius=number(request.get('radius_m',5000),'radius_m',100,10000)
+    radius=number(request.get('radius_m',5000),'radius_m',100,MAX_RADIUS_M)
     spacing=number(request.get('spacing_m',200),'spacing_m',50,500)
     if spacing>radius: raise ValueError('Grid spacing must not exceed radius')
     height=number(request.get('receiver_antenna_m',1.5),'receiver_antenna_m',.1,100)
     stable=number(request.get('stable_margin_db',10),'stable_margin_db',1,40)
     x,y=xy(node['lat'],node['lon'],lat0,lon0);x,y=round(x,3),round(y,3)
-    if max(abs(x)+radius,abs(y)+radius)>15000: raise ValueError('Coverage radius exceeds terrain extent (origin +/-15 km); move origin or reduce radius')
+    # Only physical source placement is limited to the field extent. Virtual
+    # receivers may extend beyond it, at most 30 km per axis from the origin.
+    # Keep the same field origin and link model for point-to-point comparison.
+    if max(abs(x),abs(y))>MAX_SOURCE_OFFSET_M: raise ValueError('Coverage source exceeds field extent (origin +/-15 km); move origin or source')
     # Use the same rounded local coordinates as prepare(). Grid centres north to south.
     n=math.floor(radius/spacing); size=2*n+1
     # Reject oversized requests before allocating grids or issuing network requests.
