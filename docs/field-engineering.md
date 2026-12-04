@@ -1,6 +1,6 @@
 # Field Engineering / フィールド設備技術
 
-**Research plan, not validated deployment instructions.** This is the third pillar alongside Protocol Research and Radio Field Research. It addresses a different question: how can local people install and maintain an observation network affordably and safely?
+**Research plan, not validated deployment instructions.** This is the third pillar alongside Protocol Research and Radio Field Research. It addresses a different question: how can local people install, use and maintain shared communication infrastructure for environmental observation and communication between people affordably and safely?
 
 ## Equipment design records / 設備設計資料
 
@@ -18,8 +18,9 @@
 | Field collector | Aggregate nearby observations; local storage and long-range link | Data reduction, outages, buffer, antenna, battery |
 | Relay node | Extend coverage from suitable locations | Continuous receive power, solar/battery sizing, winter operation |
 | Base station | Collect, store and analyze data | Availability, backups, network access, physical maintenance |
+| Mobile node | Exchange text, preset and position messages; investigate short recorded voice messages; record radio field measurements | Standalone operation without a smartphone, GNSS, outdoor usability, portability, energy and cold-weather operation |
 
-The role is independent of the transport choice. ESP32, nRF52, RP2040 or another MCU may be appropriate depending on the interfaces, certification, power and reliability requirements. Not every sensor needs LoRa. Local aggregation may reduce overhead; it also creates a failure domain, so data retention and recovery matter.
+The role is independent of the transport choice. ESP32, nRF52, RP2040 or another MCU may be appropriate depending on the interfaces, certification, power and reliability requirements. Not every sensor needs LoRa. Local aggregation may reduce overhead; it also creates a failure domain, so data retention and recovery matter. Fixed nodes retain their observation, relay and collection roles; compatible mobile nodes should also communicate directly when a link exists. Reuse integrated displays, controls, audio and storage where suitable. The initial hardware candidates, shared power concept and validation sequence are maintained in the [physical implementation plan](physical-implementation.md); application requirements are described in [application research](application-research.md).
 
 ## Proposed experiments
 
@@ -29,18 +30,20 @@ The role is independent of the transport choice. ESP32, nRF52, RP2040 or another
 | FE-02 | Antenna orientation (same approved antenna) | RSSI and delivery under different polarization geometry |
 | FE-03 | Safe, controlled antenna height and position | Predicted versus measured link quality |
 | FE-04 | Natural dry/wet conditions | Variability, moisture ingress and weather effects |
-| FE-05 | Day/night temperature inside enclosure | Condensation, temperature limits, sensor bias |
+| FE-05 | Day/night temperature inside enclosure; controlled temperature tests | Condensation, temperature limits, sensor bias, startup and operation at low temperature |
 | FE-06 | Supported receive/sleep modes and workload | Whole-device Wh/day, peak current, startup behavior |
 | FE-07 | BLE/Wi-Fi/wired local aggregation | Completeness, latency, energy and maintenance effort |
+| FE-08 | Mobile terminal display, input and mounting | Direct-sunlight readability, standalone outdoor usability, handling and power |
+| FE-09 | Mobile GNSS, receive and messaging workloads; built-in versus external 1S power in separate comparisons | Run time, voltage/current, peak current, restart and data retention |
 
-Record a baseline first; keep all other conditions fixed as far as practical and repeat measurements. RSSI is only available for received packets; also record the number sent and lost to avoid selection bias. Document failures and uncertainty. Solar autonomy requires measured device energy, site-specific seasonal generation and safe battery charging within manufacturer temperature limits. A module's rating does not establish the assembled device's rating.
+Record a baseline first; keep all other conditions fixed as far as practical and repeat measurements. RSSI is only available for received packets; also record the number sent and lost to avoid selection bias. Document failures and uncertainty. Solar autonomy requires measured device energy, site-specific seasonal generation and safe battery charging within manufacturer temperature limits. Verify power paths, supply limits and simultaneous interfaces, including those of portable nodes, before combining modules. A module's rating does not establish the assembled device's rating.
 
 ## Installation and safety
 
-Use equipment with appropriate weather resistance; account for UV, wind, snow, water ingress, condensation, heat, lightning and mounting. Protect electronics while exposing sensors appropriately (e.g. radiation shield and airflow for ambient temperature). Consult qualified local contractors for permanent outdoor mounting, electrical work, lightning protection and other work requiring qualifications. Do not assume an arbitrary antenna or cable is covered by Japanese technical conformity certification; use the approved combination and verify with the manufacturer or relevant authority. No antenna modification or firmware change is approved by this project.
+Use equipment with appropriate weather resistance; account for UV, wind, snow, water ingress, condensation, heat, lightning and mounting. Protect electronics while exposing sensors appropriately (e.g. radiation shield and airflow for ambient temperature). For portable equipment, also evaluate splash resistance, impact resistance and secure carrying or mounting. Experimental mobile communication must remain supplementary to existing outdoor safety and emergency communication methods. Consult qualified local contractors for permanent outdoor mounting, electrical work, lightning protection and other work requiring qualifications. Do not assume an arbitrary antenna or cable is covered by Japanese technical conformity certification; use the approved combination and verify with the manufacturer or relevant authority. No antenna modification or firmware change is approved by this project.
 
 ## Field records
 
-For each device, track: anonymous site/device ID, MCU and radio model/revision, firmware, certification/configuration, antenna model/gain/orientation/height, feedline, enclosure, power source and protection, sensor installation/calibration, measurement time, maintenance, and observed data. Keep exact coordinates and private owner information outside the public repository. Publish generalized diagrams, safe repeatable methods, cost estimates and anonymized results with consent.
+For each device, track: anonymous site/device ID, MCU and radio model/revision, firmware, certification/configuration, antenna model/gain/orientation/height, feedline, enclosure, power source and protection, sensor installation/calibration, measurement time, maintenance, and observed data. Keep exact coordinates and private owner information outside the public repository. Keep personal messages, voice and location history separate from public observation records; record only the diagnostic data needed for research, with consent and anonymization as appropriate. Publish generalized diagrams, safe repeatable methods, cost estimates and anonymized results with consent.
 
-平時のセンサーデータ収集を中心に、災害時に地域内掲示板を補完的に利用する構想がある。ただし災害対応は未実装で、認証・優先配送・情報の失効・迂回・非常電源・運用手順などの検証が必要。既存の緊急通報や防災設備を置き換えない。地域の電気・通信・施工業者が担える作業を、安全と資格要件を考慮して標準化し、設置・保守の知識を地域に蓄積することも研究の目的とする。
+平時の環境観測と人と人との通信を基本とし、災害時に地域内掲示板を補完的に利用する構想がある。ただし災害対応は未実装で、認証・優先配送・情報の失効・迂回・非常電源・運用手順などの検証が必要。既存の緊急通報や防災設備を置き換えない。地域の電気・通信・施工業者が担える作業を、安全と資格要件を考慮して標準化し、設置・保守の知識を地域に蓄積することも研究の目的とする。

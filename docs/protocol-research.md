@@ -68,6 +68,16 @@ For subsequent phases, compare fixed total offered traffic and traffic growing w
 
 Preserve the eight baseline scenarios and current test suite. Treat global graph coloring, ideal time and complete link information as reference experiments only; do not expose them to the distributed host logic. The existing planner has a 20-node limit; larger experiments require explicit performance and validation work. Model limitations (e.g. capture, below-threshold interference and real radio timing) must remain visible. A simulation does not establish regulatory compliance, deployed performance or emergency communication readiness.
 
+## Cross-cutting experiments: mobile applications and radio portability (2026-12-04)
+
+The four objectives and existing research sequence remain unchanged. Use periodic observations and event-driven personal messages as contrasting workloads. Compare direct mobile links without infrastructure, fixed-relay links, mobility and temporary disconnection. Evaluate delivery confirmation, latency, useful throughput, channel occupancy, queue contention and energy; include fragmented voice traffic only after small-message behavior is understood. Compare equal offered workloads and report the conditions and limitations of each radio.
+
+Study E220-JP and SX1262 physical adapters through the existing RadioInterface boundary. Distinguish host queue admission from RF transmission and end-to-end delivery. Declare optional observations (e.g. SNR and RF completion), payload limits, timing behavior and radio constraints instead of manufacturing unavailable values. Do not assume that E220 framing and direct SX1262 framing are interoperable. A dual-radio bridge is a separate experiment, subject to radio compatibility, interference and regulatory verification.
+
+See [application research](application-research.md) and [physical implementation](physical-implementation.md). Meshtastic, Reticulum and other existing systems are comparative references, not AFP compatibility claims. Retain the original research goals and baseline experiments.
+
+日本語：四つの研究目標と既存の研究順序は維持する。定期観測と不定期のメッセージを比較し、移動・通信途絶・固定局を経由しない直接通信も評価する。E220-JPとSX1262の実機を比較し、無線機ごとの制約、取得可能な観測値、送信受付と実際のRF送信の差を明らかにする。異なる無線方式間の中継は独立した実験とする。
+
 ## References
 
 The following are research references, not AFP compatibility or implementation claims.

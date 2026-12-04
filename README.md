@@ -4,13 +4,13 @@
 
 **Start with what we want to know, not with technology.**
 
-AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying local sensor networks, low-power radio communication and terrain-aware radio coverage. It originated in the Akeno Data Experimental Field in Hokuto, Yamanashi, Japan. Our goal is to make local observation and analysis accessible, not to promote a particular radio protocol. Existing technologies should be used when they satisfy the requirements; independent development is an option when a concrete gap or learning objective has been identified.
+AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying local communication infrastructure, low-power radio communication, terrain-aware radio coverage and field engineering. It originated in the Akeno Data Experimental Field in Hokuto, Yamanashi, Japan. Our goal is to make local observation and analysis accessible and explore communication between people through shared infrastructure, without promoting a particular radio protocol. Existing technologies should be used when they satisfy the requirements; independent development is an option when a concrete gap or learning objective has been identified.
 
 ## Research areas
 
 | Area | Question | Current scope |
 | --- | --- | --- |
-| Protocol Research | How can we deliver small observations efficiently and reliably? | Experimental AFP packet format, multi-hop simulation, ACK, collision and queue experiments |
+| Protocol Research | How can we deliver observations and messages efficiently and reliably? | Experimental AFP packet format, multi-hop simulation, ACK, collision and queue experiments |
 | Radio Field Research | Where should devices be placed? | Terrain-based point-to-point prediction and single-source coverage map using GSI elevation data |
 | Field Engineering | How can we install and maintain equipment? | Research plan: enclosure, antennas, power, sensors, installation and field measurements; hardware implementation pending |
 
@@ -32,6 +32,24 @@ Can adding participating nodes make the shared network more resilient, rather th
 | **Scalable** | Convert new participation into useful coverage, path diversity and resilience. |
 
 These are research objectives, not implemented AFP features or a guarantee that adding nodes always improves performance. See the [protocol research agenda](docs/protocol-research.md) for the planned timing, discovery, role selection and distributed scheduling experiments and RFC references.
+
+## Initial applications
+
+These are planned field experiments, not features already delivered by v0.7.
+
+| Application | Initial objective |
+| --- | --- |
+| Microclimate Observation | Compare air temperature and estimate sunshine duration at different sites. |
+| Radio Field Survey | Associate GNSS position and time with measured radio delivery and link quality. |
+| Mobile Messaging | Exchange text and preset messages directly between mobile nodes, and via fixed relays where useful. |
+| Position Sharing | Exchange timestamped positions between consenting participants. |
+| Voice Messaging | Evaluate asynchronous transfer of short, low-bitrate recorded speech. |
+
+Fixed nodes continue to support observation, relay and collection. Direct mobile-to-mobile communication should also be possible without a fixed station, cellular service or Internet access when a compatible radio link exists. Personal messages and locations are not public observation data. See [application research](docs/application-research.md).
+
+## Radio-agnostic design
+
+AFP should not depend on a particular radio module. Extend the existing RadioInterface and its capability declarations as evidence from physical adapters warrants. Initial candidates are the E220-JP UART radio and the SX1262 SPI radio in the Cardputer-Adv Cap LoRa-1262. Shared AFP semantics do not imply over-the-air interoperability: direct links require compatible radio settings and framing, and bridging may require both radio types. Preserve the existing simulation baseline. See the [physical implementation plan](docs/physical-implementation.md).
 
 ## Current baseline: v0.7 (with wide-area coverage update)
 
@@ -94,6 +112,8 @@ Run the tools from the repository root using `python -m afp_lab.lab`, `python -m
 | --- | --- |
 | [Design evolution (EN)](docs/design-evolution.md) / [設計の進化 (JA)](docs/design-evolution.ja.md) | Seven architecture diagrams, questions, decisions and evidence from v0.1–v0.7 |
 | [Protocol research agenda](docs/protocol-research.md) | Four AFP research objectives, planned comparisons and RFC references |
+| [Application research](docs/application-research.md) | Planned observation, messaging, position and voice experiments |
+| [Physical implementation](docs/physical-implementation.md) | Candidate fixed/mobile nodes, radio portability and bench validation |
 | [Architecture and contracts](docs/architecture.md) | Packet layout, radio abstraction, experiment recording, terrain and coverage |
 | [E220 investigation / research questions](docs/e220-research.md) | Source-review observations and bench-test proposals, not confirmed hardware bugs |
 | [Field Engineering](docs/field-engineering.md) | Research agenda for safe, maintainable physical infrastructure |
