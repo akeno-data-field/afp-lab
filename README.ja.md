@@ -18,7 +18,7 @@ AFP Labは、明野データ実験フィールドの技術研究を担うリポ�
 | --- | --- | --- |
 | Protocol Research | どう通信すればよいか | AFPの仮想通信、マルチホップ、ACK、衝突・キュー実験 |
 | Radio Field Research | どこに設置すればよいか | 地形を考慮した点対点予測、面的な到達マップ |
-| Field Engineering | どう設置し維持すればよいか | 電源・アンテナ・筐体・施工・実測の研究計画（実機実装前） |
+| Field Engineering | どう設置し維持すればよいか | 筐体・電源の設計資料（[移動局CAD](hardware/mobile-node/README.md)を含む）、フィールド検証前 |
 
 ![人工地形を用いた到達マップ](docs/images/coverage-synthetic.png)
 
@@ -93,6 +93,7 @@ afp-lab/
     scenarios/          8種類の実験条件
   examples/             初期プロトタイプの記録例
   docs/                 設計・進化の歴史・技術調査・原資料
+  hardware/             固定局・移動局の機構設計資料とCAD
   .github/              CI・Issueテンプレート
 ```
 
@@ -106,7 +107,7 @@ afp-lab/
 - [アプリケーション層の研究方針（日英）](docs/application-research.md) — 観測、メッセージ、位置、音声
 - [実機実装の研究計画（日英）](docs/physical-implementation.md) — 固定局・移動局、無線機非依存性、実機検証
 - [E220のソース調査・実験課題（日英）](docs/e220-research.md) — メーカーの実装、内蔵ファームウェア、仮想モデルを区別
-- [Field Engineering（日英）](docs/field-engineering.md) — 筐体、アンテナ、電源、センサー、施工と保守
+- [Field Engineering（日英）](docs/field-engineering.md) — 筐体、アンテナ、電源、センサー、施工と保守（[移動局CAD](hardware/mobile-node/README.md)を含む）
 - [検証結果](docs/validation.md) / [各版の原資料](docs/history/README.md)
 - [参加方法](CONTRIBUTING.md) / [データ・出典・プライバシー](docs/data-and-privacy.md)
 

@@ -12,7 +12,7 @@ AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying
 | --- | --- | --- |
 | Protocol Research | How can we deliver observations and messages efficiently and reliably? | Experimental AFP packet format, multi-hop simulation, ACK, collision and queue experiments |
 | Radio Field Research | Where should devices be placed? | Terrain-based point-to-point prediction and single-source coverage map using GSI elevation data |
-| Field Engineering | How can we install and maintain equipment? | Research plan: enclosure, antennas, power, sensors, installation and field measurements; hardware implementation pending |
+| Field Engineering | How can we install and maintain equipment? | Enclosure and power design records, including [mobile node CAD](hardware/mobile-node/README.md); field validation pending |
 
 ## Parent project: Akeno Data Experimental Field
 
@@ -101,6 +101,7 @@ afp-lab/
     scenarios/          Eight repeatable scenarios
   examples/             Example trace from the first prototype
   docs/                 Architecture, design evolution, history, research
+  hardware/             Fixed and mobile node design records and CAD
   .github/              CI and issue template
 ```
 
@@ -116,7 +117,7 @@ Run the tools from the repository root using `python -m afp_lab.lab`, `python -m
 | [Physical implementation](docs/physical-implementation.md) | Candidate fixed/mobile nodes, radio portability and bench validation |
 | [Architecture and contracts](docs/architecture.md) | Packet layout, radio abstraction, experiment recording, terrain and coverage |
 | [E220 investigation / research questions](docs/e220-research.md) | Source-review observations and bench-test proposals, not confirmed hardware bugs |
-| [Field Engineering](docs/field-engineering.md) | Research agenda for safe, maintainable physical infrastructure |
+| [Field Engineering](docs/field-engineering.md) | Research agenda and equipment design records, including [mobile node CAD](hardware/mobile-node/README.md) |
 | [Validation](docs/validation.md) | Test evidence, repeatable baselines and explicit limitations |
 | [Historical documents](docs/history/README.md) | Original design notes, user guides and development test logs |
 | [Contributing](CONTRIBUTING.md) | Reproducible reports and constructive technical discussion |

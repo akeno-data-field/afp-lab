@@ -1,0 +1,112 @@
+{
+  "valid_brep": {
+    "carrier": true,
+    "battery_lid": true,
+    "gopro_adapter": true,
+    "upper_lock_L": true,
+    "upper_lock_R": true,
+    "stand": true,
+    "cardputer_proxy": true,
+    "cap_lora_proxy": true,
+    "antenna_proxy": true,
+    "cell_proxy": true,
+    "holder_envelope": true,
+    "board_keepout": true,
+    "bq25185_envelope": true,
+    "tps61023_envelope": true
+  },
+  "nominal_overlap_mm3": {
+    "carrier_vs_core": 0.0,
+    "carrier_vs_cap": 0.0,
+    "lid_vs_carrier": 0.0,
+    "holder_vs_carrier": 0.0,
+    "holder_vs_lid": 0.0,
+    "cell_vs_carrier": 0.0,
+    "board_vs_carrier": 0.0,
+    "BQ_vs_carrier": 0.0,
+    "boost_vs_carrier": 0.0,
+    "BQ_vs_holder": 0.0,
+    "boost_vs_holder": 0.0,
+    "BQ_vs_stand": 0.0,
+    "boost_vs_stand": 0.0,
+    "plug_vs_carrier": 0.0,
+    "plug_vs_stand": 0.0,
+    "plug_vs_body": 0.0,
+    "mount_vs_carrier": 0.0,
+    "folded_stand_vs_carrier": 0.0,
+    "open_stand_vs_carrier": 0.0,
+    "lock_L_vs_core": 0.0,
+    "lock_R_vs_core": 0.0,
+    "lock_L_vs_cap": 0.0,
+    "lock_R_vs_cap": 0.0,
+    "lock_L_vs_carrier": 0.0,
+    "lock_R_vs_carrier": 0.0
+  },
+  "stand_sweep_overlap_mm3": {
+    "0": 0.0,
+    "-15": 0.0,
+    "-30": 0.0,
+    "-45": 0.0,
+    "-60": 0.0,
+    "-75": 0.0,
+    "-90": 0.0,
+    "-105": 0.0,
+    "-120": 0.0,
+    "-123": 0.0,
+    "-125": 0.0372,
+    "-127": 1.0084,
+    "-130": 4.5534,
+    "-135": 14.0419,
+    "-148": 48.6591
+  },
+  "representative_mate_sweep_overlap_mm3": {
+    "-45": 0.0,
+    "-30": 0.0,
+    "-15": 0.0,
+    "0": 0.0,
+    "15": 0.0,
+    "30": 0.0,
+    "45": 1067.1465
+  },
+  "polymer_volumes_cm3": {
+    "carrier": 51.4,
+    "battery_lid": 3.44,
+    "gopro_adapter": 1.48,
+    "upper_lock_L": 0.31,
+    "upper_lock_R": 0.31,
+    "stand": 1.24
+  },
+  "component_bounds_mm": {
+    "carrier": [
+      90.0,
+      55.5,
+      46.1
+    ],
+    "battery_lid": [
+      85.6,
+      22.5,
+      1.8
+    ],
+    "gopro_adapter": [
+      34.0,
+      14.5,
+      16.45
+    ],
+    "upper_lock_L": [
+      4.4,
+      17.1,
+      26.2
+    ],
+    "upper_lock_R": [
+      4.4,
+      17.1,
+      26.2
+    ],
+    "stand": [
+      73.0,
+      20.34,
+      15.96
+    ]
+  },
+  "notes": "Separate OEM mesh review required; no strength analysis, hardware or fit testing. Mount mate is a simplified rectangular arm excluding mating fingers and thumbscrew. Opening stop modeled; folded latch, hinge fasteners and strength remain unverified."
+}

@@ -1,0 +1,122 @@
+{
+  "carrier": {
+    "file": "carrier.stl",
+    "watertight": true,
+    "winding_consistent": true,
+    "solid_count": 1,
+    "triangles": 8582,
+    "bounds_mm": [
+      90.0,
+      54.5,
+      46.1
+    ],
+    "step_volume_mm3": 47088.726,
+    "stl_volume_mm3": 47088.724,
+    "relative_volume_difference_pct": 0.0
+  },
+  "battery_lid": {
+    "file": "battery_lid.stl",
+    "watertight": true,
+    "winding_consistent": true,
+    "solid_count": 1,
+    "triangles": 1160,
+    "bounds_mm": [
+      85.6,
+      22.9,
+      1.8
+    ],
+    "step_volume_mm3": 3503.153,
+    "stl_volume_mm3": 3503.146,
+    "relative_volume_difference_pct": 0.0002
+  },
+  "gopro_adapter": {
+    "file": "gopro_adapter.stl",
+    "watertight": true,
+    "winding_consistent": true,
+    "solid_count": 1,
+    "triangles": 2452,
+    "bounds_mm": [
+      34.0,
+      14.496,
+      16.45
+    ],
+    "step_volume_mm3": 1484.077,
+    "stl_volume_mm3": 1483.709,
+    "relative_volume_difference_pct": 0.0248
+  },
+  "upper_lock_L": {
+    "file": "upper_lock_L.stl",
+    "watertight": true,
+    "winding_consistent": true,
+    "solid_count": 1,
+    "triangles": 460,
+    "bounds_mm": [
+      4.4,
+      17.1,
+      26.2
+    ],
+    "step_volume_mm3": 307.355,
+    "stl_volume_mm3": 307.36,
+    "relative_volume_difference_pct": 0.0016
+  },
+  "upper_lock_R": {
+    "file": "upper_lock_R.stl",
+    "watertight": true,
+    "winding_consistent": true,
+    "solid_count": 1,
+    "triangles": 460,
+    "bounds_mm": [
+      4.4,
+      17.1,
+      26.2
+    ],
+    "step_volume_mm3": 307.355,
+    "stl_volume_mm3": 307.36,
+    "relative_volume_difference_pct": 0.0016
+  },
+  "stand": {
+    "file": "stand.stl",
+    "watertight": true,
+    "winding_consistent": true,
+    "solid_count": 1,
+    "triangles": 1572,
+    "bounds_mm": [
+      73.0,
+      18.935,
+      21.607
+    ],
+    "step_volume_mm3": 1317.689,
+    "stl_volume_mm3": 1317.591,
+    "relative_volume_difference_pct": 0.0075
+  },
+  "GAUGE_holder_77x20p6x20p8": {
+    "file": "GAUGE_holder_77x20p6x20p8.stl",
+    "watertight": true,
+    "winding_consistent": true,
+    "solid_count": 1,
+    "triangles": 12,
+    "bounds_mm": [
+      77.0,
+      20.6,
+      20.8
+    ],
+    "step_volume_mm3": 32992.96,
+    "stl_volume_mm3": 32992.959,
+    "relative_volume_difference_pct": 0.0
+  },
+  "GAUGE_board_50x14x7": {
+    "file": "GAUGE_board_50x14x7.stl",
+    "watertight": true,
+    "winding_consistent": true,
+    "solid_count": 1,
+    "triangles": 12,
+    "bounds_mm": [
+      50.0,
+      14.0,
+      7.0
+    ],
+    "step_volume_mm3": 4900.0,
+    "stl_volume_mm3": 4900.0,
+    "relative_volume_difference_pct": 0.0
+  }
+}

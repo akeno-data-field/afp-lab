@@ -1,0 +1,54 @@
+{
+  "holder_keepout": {
+    "origin_mm": [
+      -38.5,
+      24.2,
+      1.85
+    ],
+    "size_xyz_mm": [
+      77,
+      20.6,
+      20.8
+    ],
+    "intersection_with_carrier_mm3": 0.0
+  },
+  "board_keepout": {
+    "origin_mm": [
+      -25,
+      6,
+      2
+    ],
+    "size_xyz_mm": [
+      50,
+      14,
+      7
+    ],
+    "intersection_with_carrier_mm3": 0.0
+  },
+  "battery_to_board_passage": {
+    "origin_mm": [
+      -3,
+      20.4,
+      2.1
+    ],
+    "size_xyz_mm": [
+      6,
+      3.9,
+      5.4
+    ],
+    "intersection_with_carrier_mm3": 0.0
+  },
+  "board_to_side_exit": {
+    "origin_mm": [
+      27.8,
+      10,
+      3
+    ],
+    "size_xyz_mm": [
+      17.4,
+      4,
+      5
+    ],
+    "intersection_with_carrier_mm3": 0.0
+  }
+}

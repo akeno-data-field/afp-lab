@@ -10,6 +10,8 @@
 
   [3D assembly preview](../hardware/field-node/AFP_FE_Node_Rev0_2_preview.png) · [Blender inspection model (GLB)](../hardware/field-node/AFP_FE_Node_Rev0_2_inspection.glb) · [Mechanical model (STEP)](../hardware/field-node/AFP_FE_Node_Rev0_2_mechanical.step)
 
+- [AFP Mobile Node — 移動局の機構設計](../hardware/mobile-node/README.md): Tapered Back Design, Rev.0.2-P1 power packaging review and P0 inert print baseline. Replaceable 18650, USB-C charging proposal, GoPro-compatible mount, folding stand and sensor attachment points. CAD/STEP/GLB, review checks and P0 fit-test STL. No powered fabrication or field validation.
+
 ## Candidate roles
 
 | Role | Purpose | Questions |
