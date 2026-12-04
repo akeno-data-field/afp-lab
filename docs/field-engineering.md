@@ -6,9 +6,9 @@
 
 - [FE-PWR-001 — Modular Solar Power Supply / モジュール組立式独立太陽光電源](field-engineering/power-module.md): Rev. 0.1, procurement complete, prototype not yet validated. Covers the shared 1S solar power module, component selection, assembly design and planned tests for FE-05/FE-06.
 
-- [FE-NODE-001 — Field Node Assembly / フィールド端末3D実装設計](../hardware/field-node/README.md): Rev. 0.2 concept. Dimension-based enclosure and mounting layout, component register, GLB/STEP models and reproducible CAD source. Not fabrication-ready or validated for unattended use.
+- [FE-NODE-001 — Integrated Pole Shell / ポール一体型固定局](../hardware/field-node/README.md): Rev. P0.1 mechanical fit-test prototype. Integrates the enclosure, solar-panel slots and pole mount; 4 W standard and 6 W mechanical expansion. Print-part Blender model, reproducible source, oriented STL and historical CAD checks. External radiation-shield meshes are excluded and detailed manufacturer references are simplified in public assembly previews. Slicing, physical fit, powered assembly and outdoor validation remain pending.
 
-  [3D assembly preview](../hardware/field-node/AFP_FE_Node_Rev0_2_preview.png) · [Blender inspection model (GLB)](../hardware/field-node/AFP_FE_Node_Rev0_2_inspection.glb) · [Mechanical model (STEP)](../hardware/field-node/AFP_FE_Node_Rev0_2_mechanical.step)
+  [Print-part layout (.blend)](../hardware/field-node/models/RevP01_print_parts.blend) · [Public assembly generator](../hardware/field-node/source/print_release.py) · [Fit-test STL](../hardware/field-node/stl_oriented_mm/) · [Third-party notices](../hardware/field-node/THIRD_PARTY_NOTICES.md)
 
 - [AFP Mobile Node — 移動局の機構設計](../hardware/mobile-node/README.md): Tapered Back Design, Rev.0.2-P1 power packaging review and P0 inert print baseline. Replaceable 18650, USB-C charging proposal, GoPro-compatible mount, folding stand and sensor attachment points. CAD/STEP/GLB, review checks and P0 fit-test STL. No powered fabrication or field validation.
 

@@ -9,7 +9,7 @@
 | Fixed observation/relay | 2 | ATOM Lite, PortABC, E220-JP, ENV III, DLight, RTC, shared 1S solar power module. |
 | Mobile survey/messaging | 2 | Cardputer-Adv, Cap LoRa-1262 (SX1262 + GNSS), external E220-JP for the initial E220 network, built-in battery and candidate external 1S power. |
 
-The fixed-node role and initial temperature/sunshine research are unchanged. The four E220 units support the initial common radio network. The two SX1262 units allow a separate direct-radio experiment. Spare ATOM Lite units and the standalone GNSS/microphone remain lab resources. The candidate external power module uses a single 18650 cell (3,000–3,600 mAh), not a direct parallel connection to the Cardputer battery. See [Field Engineering](field-engineering.md) for existing power and enclosure designs and [AFP Mobile Node](../hardware/mobile-node/README.md) for the tapered-back CAD and 1S USB-C power packaging review. The mechanical CAD does not include the external E220-JP placement; verify actual parts, dimensions, power paths and interfaces before assembly.
+The fixed-node role and initial temperature/sunshine research are unchanged. The four E220 units support the initial common radio network. The two SX1262 units allow a separate direct-radio experiment. Spare ATOM Lite units and the standalone GNSS/microphone remain lab resources. The candidate external power module uses a single 18650 cell (3,000–3,600 mAh), not a direct parallel connection to the Cardputer battery. See [Field Engineering](field-engineering.md) for the shared power design, [FE-NODE-001 Rev. P0.1](../hardware/field-node/README.md) for the fixed-node mechanical fit-test prototype (4 W standard, 6 W mechanical expansion; slicing and assembly pending), and [AFP Mobile Node](../hardware/mobile-node/README.md) for the tapered-back CAD and 1S USB-C power packaging review. The mobile mechanical CAD does not include the external E220-JP placement; verify actual parts, dimensions, power paths and interfaces before assembly.
 
 ## Radio-agnostic implementation
 
@@ -44,7 +44,7 @@ Confirm the exact module revision, technical conformity marking, approved antenn
 
 ## 日本語：実機展開の方針
 
-初期構成は固定局2台（ATOM Lite＋E220-JP＋観測機器）と移動局2台（Cardputer-Adv＋Cap LoRa-1262＋外付けE220-JP）。まずE220で共通通信網を実現し、SX1262は国内の認証条件と適合性を確認したうえで直接制御型無線の比較研究に利用する。固定局の完成を待たず、移動局間の直接通信も試す。内蔵電池の動作と、1S 18650外部電源の安全性・稼働時間は個別に検証する。[移動局の機構設計](../hardware/mobile-node/README.md)に傾斜背面CADとUSB-C充電回路の配置レビューを収録する。外付けE220-JPの機構配置は現行CADの対象外。
+初期構成は固定局2台（ATOM Lite＋E220-JP＋観測機器）と移動局2台（Cardputer-Adv＋Cap LoRa-1262＋外付けE220-JP）。まずE220で共通通信網を実現し、SX1262は国内の認証条件と適合性を確認したうえで直接制御型無線の比較研究に利用する。固定局の完成を待たず、移動局間の直接通信も試す。内蔵電池の動作と、1S 18650外部電源の安全性・稼働時間は個別に検証する。[固定局の機構設計](../hardware/field-node/README.md)はRev. P0.1の寸法・組立試作版（4W標準、6Wは機械的拡張、スライス・実機組立は未完了）。[移動局の機構設計](../hardware/mobile-node/README.md)に傾斜背面CADとUSB-C充電回路の配置レビューを収録する。外付けE220-JPの機構配置は現行CADの対象外。
 
 RadioInterfaceとcapabilities()を起点とし、既存のAFPコアと無線機固有処理を分離する。無線機の違いを隠すために存在しない測定値を作らず、送信受付と実際の送信、到達確認を区別する。共通AFP仕様と電波上の互換性は別問題である。異種無線の中継は独立した研究課題とする。
 

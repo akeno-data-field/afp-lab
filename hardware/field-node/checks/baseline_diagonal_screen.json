@@ -1,0 +1,62 @@
+{
+  "South power shell": {
+    "screening_step_degrees": 15,
+    "minimum_worst_dimension_including_xy_12_z_6_mm": 258.57,
+    "xyz_angles_deg": [
+      150,
+      0,
+      0
+    ],
+    "CAD": {
+      "xyz_mm": [
+        141.95,
+        246.57,
+        249.07
+      ],
+      "bed_contact_mm2": 0.0,
+      "downward_gt45_mm2": 36779.4,
+      "fits_nominal_256": true,
+      "fits_with_6mm_brim_box": false
+    }
+  },
+  "South radio shell": {
+    "screening_step_degrees": 15,
+    "minimum_worst_dimension_including_xy_12_z_6_mm": 258.57,
+    "xyz_angles_deg": [
+      150,
+      0,
+      0
+    ],
+    "CAD": {
+      "xyz_mm": [
+        141.95,
+        246.57,
+        249.07
+      ],
+      "bed_contact_mm2": 0.0,
+      "downward_gt45_mm2": 37156.0,
+      "fits_nominal_256": true,
+      "fits_with_6mm_brim_box": false
+    }
+  },
+  "North cowl clamp and DLight seat": {
+    "screening_step_degrees": 15,
+    "minimum_worst_dimension_including_xy_12_z_6_mm": 217.16,
+    "xyz_angles_deg": [
+      150,
+      135,
+      0
+    ],
+    "CAD": {
+      "xyz_mm": [
+        205.16,
+        197.32,
+        205.16
+      ],
+      "bed_contact_mm2": 0.0,
+      "downward_gt45_mm2": 408.0,
+      "fits_nominal_256": true,
+      "fits_with_6mm_brim_box": true
+    }
+  }
+}

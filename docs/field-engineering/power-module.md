@@ -17,7 +17,7 @@
 
 ## English summary
 
-This research prototype is a modular, repairable solar power supply for the Akeno Field Project (AFP Lab). It combines a 2 W solar panel (optionally two identical panels in parallel), one replaceable 18650 Li-ion cell in a protected holder, an Adafruit #6091 BQ25185 power-path charger, an Adafruit #4654 TPS61023 boost converter (nominal 5.2 V), and a SEMITEC 103JT-100 surface thermistor. Five sets of components were ordered on 2026-11-27, but no assembly or performance validation has been completed.
+This research prototype is a modular, repairable solar power supply for the Akeno Field Project (AFP Lab). It evaluates one or two identical 2 W solar panels in parallel (4 W is the fixed-node mechanical baseline), one replaceable 18650 Li-ion cell in a protected holder, an Adafruit #6091 BQ25185 power-path charger, an Adafruit #4654 TPS61023 boost converter (nominal 5.2 V), and a SEMITEC 103JT-100 surface thermistor. Five sets of components were ordered on 2026-11-27, but no assembly or performance validation has been completed.
 
 The research aims to establish reproducible, locally maintainable hardware rather than build custom battery electronics from scratch. The target is a shared power module for sensor nodes and relay nodes, including an ATOM Lite and LoRaE220-920 (U170) reference load. Cell-specific charge-temperature protection, voltage compatibility, normal low-voltage cutoff, fuse coordination, automatic recovery and actual energy balance are validation gates. A transparent resin enclosure with an internally mounted solar panel is a thermal and optical experiment, not an established cooling solution.
 
@@ -31,7 +31,7 @@ The research aims to establish reproducible, locally maintainable hardware rathe
 
 | 項目 | Rev. 0.1の目標・選択 |
 | --- | --- |
-| 発電 | SY-M2W 2 W × 1枚を基本、同型2枚並列の4 W構成も評価 |
+| 発電 | SY-M2W 2 W × 2枚（4 W）を固定局の標準候補とし、1枚構成との比較を維持。6 Wは機械拡張のみで充電回路の適合は未検証 |
 | 蓄電 | Li-ion 18650 1S1P、3.0–3.6 Ah級（約11–13 Wh、公称3.6 V換算） |
 | 充電 | 4.2 V充電仕様のセルに限定。500 mA設定を基本（実電流は発電・負荷・温度に依存） |
 | 補助電源 | 充電基板上のUSB-C 5 V入力 |
@@ -88,7 +88,7 @@ flowchart TD
 | DD-007 | Pololu #4941からAdafruit #4654へ変更 | Marketplaceの個別送料・納期を回避し調達を集約。EN、短絡保護等も評価できる |
 | DD-008 | SEMITEC 103JT-100 | 薄型でセル表面に密着させやすく、BQ25185の標準NTC特性と整合 |
 | DD-009 | 同じ2 Wパネルを並列に増設する案 | リニア充電器の入力電圧を不要に上げず、2 W/4 Wを比較 |
-| DD-010 | 透明筐体の天板内側にパネルを取り付ける案 | 外部配線の引き込みを減らし、セルへの直射日光を遮る |
+| DD-010 | パネル支持と筐体を一体化し、通風・排水層と電装室を分離する案 | 露出端子を保護し、交換性と熱分離を確保する。旧透明蓋内配置は比較設計で採用しなかった |
 | DD-011 | 独立電源ケースではなく着脱トレー | 組み立て・保守の簡素化、部材削減 |
 | DD-012 | ヒーター・電流計測回路・制御コネクタを初期構成から省略 | まず自然昇温と基本電力収支を評価。安全に必要な温度制御は省略しない |
 
@@ -162,38 +162,14 @@ BQ25185には公称6時間の充電安全タイマーがある。3.0–3.6 Ahセ
 
 ## 6. Mechanical design / 筐体・取り付け設計
 
-透明な樹脂天板の内側にパネルを配置し、その下の遮光領域に着脱式電源トレーを設置する案。2枚構成のパネル占有寸法は公称232 × 116 mm（隙間・固定余裕は別途必要）。
+固定局の現行機構設計は [FE-NODE-001 — Integrated Pole Shell, Rev. P0.1](../../hardware/field-node/README.md) を参照する。左右のシェルにパネル支持、ポール固定、電源・通信機器収納を統合し、電源板を前面から着脱できる構造とした。標準4 W、6 Wは機械的な拡張候補であり、電気的な適合性は未検証。詳細寸法、固定方法、造形姿勢、組立手順は機構設計側で管理する。
 
-```
-   Sunlight
-       ↓
-  ┌──────────────────────────┐
-  │ Transparent resin cover  │
-  │ [2 W PV] [optional 2 W]   │
-  │ Air gap / thermal barrier │
-  │ [Protected cell + NTC]    │
-  │ [Charger] [Boost] [Fuse]   │ ← Removable tray
-  │                            │
-  │ [MCU] [Radio / Sensors]    │
-  └──────────────────────────┘
-```
+- パネル裏面の露出端子を個別に絶縁・保護し、通風・排水層と電装室の隔壁によってセルへの直接的な熱伝達を抑える。
+- ホルダー・基板・ヒューズ・配線を交換可能にし、通電部の絶縁、NTCの再密着、引張止めを確認する。機構設計の仮寸法と実部品の適合性は現物で確認する。
+- PLAは無通電での寸法・組立確認用。屋外材料の耐熱・耐候性、難燃性、結露・防雨、風雪・荷重、セル付近温度は別途検証する。
+- 冬季の自然昇温と夏季の遮光・放熱を実測し、採用セルの充電許容温度を維持できるかを評価する。ヒーターは初号機の対象外。
 
-- 電源トレーはPETG又はASA等を候補とし、約95 × 65 × 30 mmを出発点とする。実部品、ヒューズホルダー、配線曲げ半径、工具アクセスを測定して寸法を確定する。
-- 3Dプリントでホルダー・基板・配線の固定、セル交換時のセンサー再密着を実現する。電池端子・通電部の絶縁カバーを設ける。3Dプリント材料の耐熱・難燃性は別途確認する。
-- 外箱を共用することで独立した電源筐体を省略する。筐体上部は直射を避けられても熱気がたまる。パネルは日射の多くを熱に変えるため、裏面からの熱伝達を抑え、セルを直接接触させない。
-- 天板の透過率、紫外線劣化、結露、防水、雨・雪、設置姿勢及びセル表面温度を評価する。密閉空間の昇温と異常時の安全を評価する。
-- 冬季は太陽熱による自然昇温をまず測る。ヒーターは初号機の対象外。夏季の遮光・放熱を含めて実測し、充電可能な温度範囲を維持できるか検証する。
-
-
-### 6.1 Related 3D assembly / 端末全体の3D配置設計（2026-11-27追記）
-
-[FE-NODE-001 Rev.0.2 concept](../../hardware/field-node/README.md) として、タカチ BCAP253515T / BMP2535P を基準とした端末全体の実寸ベースの配置検討モデルを公開した。電源トレー、ATOM Lite、LoRaE220-920、純正アンテナ及び2 Wパネル（1枚または2枚）の配置を検討できる。トレー床の仮寸法は126 × 76 × 2.5 mm、固定レール込み外形は134 × 76 mm。手持ちのBambu Lab純正PCを造形候補とし、PLAは寸法確認用とする。NTCの固定は初号機では絶縁テープを候補とし、押さえブリッジはメーカー確認後に検討する。
-
-- [電源トレーの3Dモデル（GLB）](../../hardware/field-node/AFP_FE_Node_Rev0_2_tray.glb)
-- [端末全体のプレビュー](../../hardware/field-node/AFP_FE_Node_Rev0_2_preview.png)
-- [寸法・配置の再生成ソース](../../hardware/field-node/build_model.py)
-
-FE-NODE-001のRev.0.2は配置設計の版番号であり、本電源設計FE-PWR-001のRev.0.2（実機製作）は未完了である。上記のモデルにはメーカーCAD未取得部品の近似形状を含み、固定穴、配線、嵌合、強度、熱、電気安全の検証及び製作用CAD/STLの確定は今後の課題とする。下記BOMは発注時点の記録として保持する。
+FE-NODE-001 Rev. P0.1は機構設計の試作版であり、FE-PWR-001の電気設計・組立・安全性検証が完了したことを示さない。発注時点のBOMと2 W/4 W比較実験は維持する。
 
 ## 7. Bill of materials / 発注時点のBOM
 

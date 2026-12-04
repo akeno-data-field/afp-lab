@@ -1,0 +1,2353 @@
+{
+  "4W": {
+    "shell_pair_intersection_triangle_pairs": {
+      "South power shell / South radio shell": 0,
+      "South power shell / North cowl half-jaws and integral optical well": 0,
+      "South radio shell / North cowl half-jaws and integral optical well": 0
+    },
+    "panel_sample_motion_5mm": {
+      "SY-M2W laminate": {
+        "laminate": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        },
+        "terminal_cap": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        }
+      },
+      "SY-M2W laminate.001": {
+        "laminate": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        },
+        "terminal_cap": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        }
+      }
+    },
+    "electronics_mesh_vs_shell": {},
+    "doors_vs_shell": {
+      "Front service panel": [],
+      "Front service panel.001": []
+    },
+    "battery_pull_south_4mm": {
+      "LiIon_cell_sleeved": {
+        "0": [],
+        "4": [],
+        "8": [],
+        "12": [],
+        "16": [],
+        "20": [],
+        "24": [],
+        "28": [],
+        "32": [],
+        "36": [],
+        "40": [],
+        "44": [],
+        "48": [],
+        "52": [],
+        "56": [],
+        "60": [],
+        "64": [],
+        "68": [],
+        "72": [],
+        "76": [],
+        "80": [],
+        "84": [],
+        "88": [],
+        "92": [],
+        "96": [],
+        "100": [],
+        "104": [],
+        "108": [],
+        "112": [],
+        "116": [],
+        "120": [],
+        "124": [],
+        "128": [],
+        "132": []
+      }
+    },
+    "plug_gauge_vs_shell": {
+      "ATOM USB insertion": [],
+      "A130 Grove insertion": [],
+      "HUB plug arrival": [],
+      "RTC plug arrival": []
+    },
+    "antenna_sampled_clearance_mm": {
+      "pole": 92.2,
+      "panel": 21.3,
+      "metal clamp bolts": 90.6
+    }
+  },
+  "6W": {
+    "shell_pair_intersection_triangle_pairs": {
+      "South power shell / South radio shell": 0,
+      "South power shell / East wing shell": 0,
+      "South power shell / North cowl half-jaws and integral optical well": 0,
+      "South radio shell / East wing shell": 0,
+      "South radio shell / North cowl half-jaws and integral optical well": 0,
+      "East wing shell / North cowl half-jaws and integral optical well": 0
+    },
+    "panel_sample_motion_5mm": {
+      "SY-M2W laminate": {
+        "laminate": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        },
+        "terminal_cap": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        }
+      },
+      "SY-M2W laminate.001": {
+        "laminate": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        },
+        "terminal_cap": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        }
+      },
+      "SY-M2W laminate.002": {
+        "laminate": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        },
+        "terminal_cap": {
+          "0": [],
+          "5": [],
+          "10": [],
+          "15": [],
+          "20": [],
+          "25": [],
+          "30": [],
+          "35": [],
+          "40": [],
+          "45": [],
+          "50": [],
+          "55": [],
+          "60": [],
+          "65": [],
+          "70": [],
+          "75": [],
+          "80": [],
+          "85": [],
+          "90": [],
+          "95": [],
+          "100": [],
+          "105": [],
+          "110": [],
+          "115": [],
+          "120": [],
+          "125": []
+        }
+      }
+    },
+    "electronics_mesh_vs_shell": {},
+    "doors_vs_shell": {
+      "Front service panel": [],
+      "Front service panel.001": [],
+      "Front service panel.002": []
+    },
+    "battery_pull_south_4mm": {
+      "LiIon_cell_sleeved": {
+        "0": [],
+        "4": [],
+        "8": [],
+        "12": [],
+        "16": [],
+        "20": [],
+        "24": [],
+        "28": [],
+        "32": [],
+        "36": [],
+        "40": [],
+        "44": [],
+        "48": [],
+        "52": [],
+        "56": [],
+        "60": [],
+        "64": [],
+        "68": [],
+        "72": [],
+        "76": [],
+        "80": [],
+        "84": [],
+        "88": [],
+        "92": [],
+        "96": [],
+        "100": [],
+        "104": [],
+        "108": [],
+        "112": [],
+        "116": [],
+        "120": [],
+        "124": [],
+        "128": [],
+        "132": []
+      }
+    },
+    "plug_gauge_vs_shell": {
+      "ATOM USB insertion": [],
+      "A130 Grove insertion": [],
+      "HUB plug arrival": [],
+      "RTC plug arrival": []
+    },
+    "antenna_sampled_clearance_mm": {
+      "pole": 92.2,
+      "panel": 21.3,
+      "metal clamp bolts": 90.6
+    }
+  },
+  "DLight_shadows_6W": [
+    {
+      "declination_deg": -23.44,
+      "blocked_samples": 0,
+      "tested_solar_times": 90
+    },
+    {
+      "declination_deg": 0,
+      "blocked_samples": 0,
+      "tested_solar_times": 124
+    },
+    {
+      "declination_deg": 23.44,
+      "blocked_samples": 0,
+      "tested_solar_times": 152
+    }
+  ],
+  "print_parts": {
+    "South power shell": {
+      "id": "01_power_shell",
+      "applies_4w": true,
+      "pose": "front_opening_up_x_long",
+      "mating_pose": {
+        "xyz_mm": [
+          141.95,
+          146.17,
+          235.5
+        ],
+        "bed_contact_mm2": 392.0,
+        "downward_gt45_mm2": 36564.1,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          235.5,
+          141.95,
+          146.17
+        ],
+        "bed_contact_mm2": 3538.8,
+        "downward_gt45_mm2": 34581.1,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            141.95,
+            146.17,
+            235.5
+          ],
+          "bed_contact_mm2": 392.0,
+          "downward_gt45_mm2": 36564.1,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            141.95,
+            235.5,
+            146.17
+          ],
+          "bed_contact_mm2": 3538.8,
+          "downward_gt45_mm2": 34581.1,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            141.95,
+            235.5,
+            146.17
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 36835.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            235.5,
+            146.17,
+            141.95
+          ],
+          "bed_contact_mm2": 19981.1,
+          "downward_gt45_mm2": 30965.8,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            235.5,
+            146.17,
+            141.95
+          ],
+          "bed_contact_mm2": 553.3,
+          "downward_gt45_mm2": 49499.8,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 486061.11
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 4458,
+          "volume_mm3": 486061.09,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 3
+        },
+        "stl_oriented_mm": {
+          "triangles": 4458,
+          "volume_mm3": 486061.09,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "South radio shell": {
+      "id": "02_radio_shell",
+      "applies_4w": true,
+      "pose": "front_opening_up_x_long",
+      "mating_pose": {
+        "xyz_mm": [
+          141.95,
+          146.17,
+          235.5
+        ],
+        "bed_contact_mm2": 748.4,
+        "downward_gt45_mm2": 36736.7,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          235.5,
+          141.95,
+          146.17
+        ],
+        "bed_contact_mm2": 3538.8,
+        "downward_gt45_mm2": 34150.1,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            141.95,
+            146.17,
+            235.5
+          ],
+          "bed_contact_mm2": 748.4,
+          "downward_gt45_mm2": 36736.7,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            141.95,
+            235.5,
+            146.17
+          ],
+          "bed_contact_mm2": 3538.8,
+          "downward_gt45_mm2": 34150.1,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            141.95,
+            235.5,
+            146.17
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 36391.8,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            235.5,
+            146.17,
+            141.95
+          ],
+          "bed_contact_mm2": 1313.0,
+          "downward_gt45_mm2": 48919.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            235.5,
+            146.17,
+            141.95
+          ],
+          "bed_contact_mm2": 19981.1,
+          "downward_gt45_mm2": 31190.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 491068.43
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 5758,
+          "volume_mm3": 491068.43,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 1
+        },
+        "stl_oriented_mm": {
+          "triangles": 5758,
+          "volume_mm3": 491068.45,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 1
+        }
+      }
+    },
+    "North cowl clamp and DLight seat": {
+      "id": "03_north_cowl",
+      "applies_4w": true,
+      "pose": "east_side_down",
+      "mating_pose": {
+        "xyz_mm": [
+          82.0,
+          81.6,
+          236.5
+        ],
+        "bed_contact_mm2": 975.9,
+        "downward_gt45_mm2": 5659.7,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          236.5,
+          81.6,
+          82.0
+        ],
+        "bed_contact_mm2": 612.0,
+        "downward_gt45_mm2": 4730.9,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            82.0,
+            81.6,
+            236.5
+          ],
+          "bed_contact_mm2": 975.9,
+          "downward_gt45_mm2": 5659.7,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            82.0,
+            236.5,
+            81.6
+          ],
+          "bed_contact_mm2": 840.0,
+          "downward_gt45_mm2": 9162.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            82.0,
+            236.5,
+            81.6
+          ],
+          "bed_contact_mm2": 1129.6,
+          "downward_gt45_mm2": 8683.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            236.5,
+            81.6,
+            82.0
+          ],
+          "bed_contact_mm2": 612.0,
+          "downward_gt45_mm2": 4730.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            236.5,
+            81.6,
+            82.0
+          ],
+          "bed_contact_mm2": 612.0,
+          "downward_gt45_mm2": 4730.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 144954.68
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 2644,
+          "volume_mm3": 144954.65,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 2644,
+          "volume_mm3": 144954.66,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "East wing shell": {
+      "id": "04_east_wing",
+      "applies_4w": false,
+      "pose": "west_side_down",
+      "mating_pose": {
+        "xyz_mm": [
+          137.1,
+          110.35,
+          235.5
+        ],
+        "bed_contact_mm2": 196.0,
+        "downward_gt45_mm2": 28824.7,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          235.5,
+          110.35,
+          137.1
+        ],
+        "bed_contact_mm2": 2976.6,
+        "downward_gt45_mm2": 33896.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            137.1,
+            110.35,
+            235.5
+          ],
+          "bed_contact_mm2": 196.0,
+          "downward_gt45_mm2": 28824.7,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            137.1,
+            235.5,
+            110.35
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 31955.3,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            137.1,
+            235.5,
+            110.35
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 30663.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            235.5,
+            110.35,
+            137.1
+          ],
+          "bed_contact_mm2": 1047.2,
+          "downward_gt45_mm2": 35675.7,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            235.5,
+            110.35,
+            137.1
+          ],
+          "bed_contact_mm2": 2976.6,
+          "downward_gt45_mm2": 33896.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 470747.9
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 3208,
+          "volume_mm3": 470748.03,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 3208,
+          "volume_mm3": 470748.12,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "Front door 1": {
+      "id": "05_power_door",
+      "applies_4w": true,
+      "pose": "front_face_down",
+      "mating_pose": {
+        "xyz_mm": [
+          125.0,
+          3.6,
+          121.5
+        ],
+        "bed_contact_mm2": 424.8,
+        "downward_gt45_mm2": 382.2,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          125.0,
+          121.5,
+          3.6
+        ],
+        "bed_contact_mm2": 15138.3,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            125.0,
+            3.6,
+            121.5
+          ],
+          "bed_contact_mm2": 424.8,
+          "downward_gt45_mm2": 382.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            125.0,
+            121.5,
+            3.6
+          ],
+          "bed_contact_mm2": 14116.2,
+          "downward_gt45_mm2": 1022.1,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            125.0,
+            121.5,
+            3.6
+          ],
+          "bed_contact_mm2": 15138.3,
+          "downward_gt45_mm2": 0.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            121.5,
+            3.6,
+            125.0
+          ],
+          "bed_contact_mm2": 412.2,
+          "downward_gt45_mm2": 388.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            121.5,
+            3.6,
+            125.0
+          ],
+          "bed_contact_mm2": 412.2,
+          "downward_gt45_mm2": 388.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 52964.84
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 868,
+          "volume_mm3": 52964.91,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 868,
+          "volume_mm3": 52964.91,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "Front door 2": {
+      "id": "06_radio_door",
+      "applies_4w": true,
+      "pose": "front_face_down",
+      "mating_pose": {
+        "xyz_mm": [
+          125.0,
+          3.6,
+          121.5
+        ],
+        "bed_contact_mm2": 424.8,
+        "downward_gt45_mm2": 382.2,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          125.0,
+          121.5,
+          3.6
+        ],
+        "bed_contact_mm2": 15138.3,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            125.0,
+            3.6,
+            121.5
+          ],
+          "bed_contact_mm2": 424.8,
+          "downward_gt45_mm2": 382.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            125.0,
+            121.5,
+            3.6
+          ],
+          "bed_contact_mm2": 14116.2,
+          "downward_gt45_mm2": 1022.1,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            125.0,
+            121.5,
+            3.6
+          ],
+          "bed_contact_mm2": 15138.3,
+          "downward_gt45_mm2": 0.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            121.5,
+            3.6,
+            125.0
+          ],
+          "bed_contact_mm2": 412.2,
+          "downward_gt45_mm2": 388.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            121.5,
+            3.6,
+            125.0
+          ],
+          "bed_contact_mm2": 412.2,
+          "downward_gt45_mm2": 388.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 52964.84
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 866,
+          "volume_mm3": 52964.91,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 866,
+          "volume_mm3": 52964.91,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "Front door 3": {
+      "id": "07_wing_door",
+      "applies_4w": false,
+      "pose": "front_face_down",
+      "mating_pose": {
+        "xyz_mm": [
+          118.0,
+          3.6,
+          121.5
+        ],
+        "bed_contact_mm2": 399.6,
+        "downward_gt45_mm2": 366.4,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          118.0,
+          121.5,
+          3.6
+        ],
+        "bed_contact_mm2": 14287.8,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            118.0,
+            3.6,
+            121.5
+          ],
+          "bed_contact_mm2": 399.6,
+          "downward_gt45_mm2": 366.4,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            118.0,
+            121.5,
+            3.6
+          ],
+          "bed_contact_mm2": 13293.8,
+          "downward_gt45_mm2": 994.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            118.0,
+            121.5,
+            3.6
+          ],
+          "bed_contact_mm2": 14287.8,
+          "downward_gt45_mm2": 0.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            121.5,
+            3.6,
+            118.0
+          ],
+          "bed_contact_mm2": 412.2,
+          "downward_gt45_mm2": 370.4,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            121.5,
+            3.6,
+            118.0
+          ],
+          "bed_contact_mm2": 412.2,
+          "downward_gt45_mm2": 370.4,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 49945.19
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 898,
+          "volume_mm3": 49945.25,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 898,
+          "volume_mm3": 49945.25,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "Component plate 1": {
+      "id": "08_power_carrier",
+      "applies_4w": true,
+      "pose": "front_face_down",
+      "mating_pose": {
+        "xyz_mm": [
+          95.0,
+          14.0,
+          110.4
+        ],
+        "bed_contact_mm2": 372.9,
+        "downward_gt45_mm2": 364.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          95.0,
+          110.4,
+          14.0
+        ],
+        "bed_contact_mm2": 10375.7,
+        "downward_gt45_mm2": 28.5,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            95.0,
+            14.0,
+            110.4
+          ],
+          "bed_contact_mm2": 372.9,
+          "downward_gt45_mm2": 364.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            95.0,
+            110.4,
+            14.0
+          ],
+          "bed_contact_mm2": 140.0,
+          "downward_gt45_mm2": 10264.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            95.0,
+            110.4,
+            14.0
+          ],
+          "bed_contact_mm2": 10375.7,
+          "downward_gt45_mm2": 28.5,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            110.4,
+            14.0,
+            95.0
+          ],
+          "bed_contact_mm2": 420.0,
+          "downward_gt45_mm2": 247.1,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            110.4,
+            14.0,
+            95.0
+          ],
+          "bed_contact_mm2": 420.0,
+          "downward_gt45_mm2": 247.1,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 42804.65
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 1784,
+          "volume_mm3": 42804.73,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 1784,
+          "volume_mm3": 42804.73,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "Component plate 2": {
+      "id": "09_radio_carrier",
+      "applies_4w": true,
+      "pose": "front_face_down",
+      "mating_pose": {
+        "xyz_mm": [
+          98.0,
+          38.0,
+          119.4
+        ],
+        "bed_contact_mm2": 120.0,
+        "downward_gt45_mm2": 1103.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          98.0,
+          119.4,
+          38.0
+        ],
+        "bed_contact_mm2": 9165.7,
+        "downward_gt45_mm2": 1391.2,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            98.0,
+            38.0,
+            119.4
+          ],
+          "bed_contact_mm2": 120.0,
+          "downward_gt45_mm2": 1103.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            98.0,
+            119.4,
+            38.0
+          ],
+          "bed_contact_mm2": 1456.0,
+          "downward_gt45_mm2": 9105.5,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            98.0,
+            119.4,
+            38.0
+          ],
+          "bed_contact_mm2": 9165.7,
+          "downward_gt45_mm2": 1391.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            119.4,
+            38.0,
+            98.0
+          ],
+          "bed_contact_mm2": 310.0,
+          "downward_gt45_mm2": 985.5,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            119.4,
+            38.0,
+            98.0
+          ],
+          "bed_contact_mm2": 420.0,
+          "downward_gt45_mm2": 872.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 48486.31
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 2338,
+          "volume_mm3": 48486.37,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 2338,
+          "volume_mm3": 48486.37,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "PV stop 1": {
+      "id": "10_power_pv_stop",
+      "applies_4w": true,
+      "pose": "pv_flat",
+      "mating_pose": {
+        "xyz_mm": [
+          99.0,
+          7.37,
+          7.43
+        ],
+        "bed_contact_mm2": 0.0,
+        "downward_gt45_mm2": 475.9,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          99.0,
+          5.0,
+          5.5
+        ],
+        "bed_contact_mm2": 475.9,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            99.0,
+            7.37,
+            7.43
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 475.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            99.0,
+            7.43,
+            7.37
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 559.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            99.0,
+            7.43,
+            7.37
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 559.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            7.43,
+            7.37,
+            99.0
+          ],
+          "bed_contact_mm2": 27.5,
+          "downward_gt45_mm2": 30.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            7.43,
+            7.37,
+            99.0
+          ],
+          "bed_contact_mm2": 27.5,
+          "downward_gt45_mm2": 30.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 2617.34
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 276,
+          "volume_mm3": 2617.35,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 276,
+          "volume_mm3": 2617.35,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "PV stop 2": {
+      "id": "11_radio_pv_stop",
+      "applies_4w": true,
+      "pose": "pv_flat",
+      "mating_pose": {
+        "xyz_mm": [
+          99.0,
+          7.37,
+          7.43
+        ],
+        "bed_contact_mm2": 0.0,
+        "downward_gt45_mm2": 475.9,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          99.0,
+          5.0,
+          5.5
+        ],
+        "bed_contact_mm2": 475.9,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            99.0,
+            7.37,
+            7.43
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 475.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            99.0,
+            7.43,
+            7.37
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 559.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            99.0,
+            7.43,
+            7.37
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 559.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            7.43,
+            7.37,
+            99.0
+          ],
+          "bed_contact_mm2": 27.5,
+          "downward_gt45_mm2": 30.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            7.43,
+            7.37,
+            99.0
+          ],
+          "bed_contact_mm2": 27.5,
+          "downward_gt45_mm2": 30.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 2617.34
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 276,
+          "volume_mm3": 2617.35,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 276,
+          "volume_mm3": 2617.35,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "PV stop 3": {
+      "id": "12_wing_pv_stop",
+      "applies_4w": false,
+      "pose": "pv_flat",
+      "mating_pose": {
+        "xyz_mm": [
+          99.0,
+          7.37,
+          7.43
+        ],
+        "bed_contact_mm2": 0.0,
+        "downward_gt45_mm2": 475.9,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          99.0,
+          5.0,
+          5.5
+        ],
+        "bed_contact_mm2": 475.9,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            99.0,
+            7.37,
+            7.43
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 475.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            99.0,
+            7.43,
+            7.37
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 559.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            99.0,
+            7.43,
+            7.37
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 559.6,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            7.43,
+            7.37,
+            99.0
+          ],
+          "bed_contact_mm2": 27.5,
+          "downward_gt45_mm2": 30.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            7.43,
+            7.37,
+            99.0
+          ],
+          "bed_contact_mm2": 27.5,
+          "downward_gt45_mm2": 30.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 2617.34
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 276,
+          "volume_mm3": 2617.35,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 276,
+          "volume_mm3": 2617.35,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "PV terminal cap 1": {
+      "id": "13_power_terminal_cap",
+      "applies_4w": true,
+      "pose": "pv_flat",
+      "mating_pose": {
+        "xyz_mm": [
+          43.4,
+          31.77,
+          28.67
+        ],
+        "bed_contact_mm2": 0.0,
+        "downward_gt45_mm2": 1400.8,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          43.4,
+          34.0,
+          9.6
+        ],
+        "bed_contact_mm2": 1360.0,
+        "downward_gt45_mm2": 40.8,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            43.4,
+            31.77,
+            28.67
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 1400.8,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            43.4,
+            28.67,
+            31.77
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 547.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            43.4,
+            28.67,
+            31.77
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 547.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            28.67,
+            31.77,
+            43.4
+          ],
+          "bed_contact_mm2": 12.0,
+          "downward_gt45_mm2": 527.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            28.67,
+            31.77,
+            43.4
+          ],
+          "bed_contact_mm2": 12.0,
+          "downward_gt45_mm2": 527.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 4595.36
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 92,
+          "volume_mm3": 4595.36,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 92,
+          "volume_mm3": 4595.36,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "PV terminal cap 2": {
+      "id": "14_radio_terminal_cap",
+      "applies_4w": true,
+      "pose": "pv_flat",
+      "mating_pose": {
+        "xyz_mm": [
+          43.4,
+          31.77,
+          28.67
+        ],
+        "bed_contact_mm2": 0.0,
+        "downward_gt45_mm2": 1400.8,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          43.4,
+          34.0,
+          9.6
+        ],
+        "bed_contact_mm2": 1360.0,
+        "downward_gt45_mm2": 40.8,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            43.4,
+            31.77,
+            28.67
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 1400.8,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            43.4,
+            28.67,
+            31.77
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 547.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            43.4,
+            28.67,
+            31.77
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 547.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            28.67,
+            31.77,
+            43.4
+          ],
+          "bed_contact_mm2": 12.0,
+          "downward_gt45_mm2": 527.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            28.67,
+            31.77,
+            43.4
+          ],
+          "bed_contact_mm2": 12.0,
+          "downward_gt45_mm2": 527.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 4595.36
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 92,
+          "volume_mm3": 4595.36,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 92,
+          "volume_mm3": 4595.36,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "PV terminal cap 3": {
+      "id": "15_wing_terminal_cap",
+      "applies_4w": false,
+      "pose": "pv_flat",
+      "mating_pose": {
+        "xyz_mm": [
+          43.4,
+          31.77,
+          28.67
+        ],
+        "bed_contact_mm2": 0.0,
+        "downward_gt45_mm2": 1400.8,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          43.4,
+          34.0,
+          9.6
+        ],
+        "bed_contact_mm2": 1360.0,
+        "downward_gt45_mm2": 40.8,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            43.4,
+            31.77,
+            28.67
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 1400.8,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            43.4,
+            28.67,
+            31.77
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 547.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            43.4,
+            28.67,
+            31.77
+          ],
+          "bed_contact_mm2": 0.0,
+          "downward_gt45_mm2": 547.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            28.67,
+            31.77,
+            43.4
+          ],
+          "bed_contact_mm2": 12.0,
+          "downward_gt45_mm2": 527.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            28.67,
+            31.77,
+            43.4
+          ],
+          "bed_contact_mm2": 12.0,
+          "downward_gt45_mm2": 527.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 4595.36
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 92,
+          "volume_mm3": 4595.37,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 92,
+          "volume_mm3": 4595.37,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "DLight bezel": {
+      "id": "16_dlight_bezel",
+      "applies_4w": true,
+      "pose": "inverted",
+      "mating_pose": {
+        "xyz_mm": [
+          60.0,
+          66.0,
+          4.0
+        ],
+        "bed_contact_mm2": 1263.7,
+        "downward_gt45_mm2": 458.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          60.0,
+          66.0,
+          4.0
+        ],
+        "bed_contact_mm2": 1721.8,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            60.0,
+            66.0,
+            4.0
+          ],
+          "bed_contact_mm2": 1263.7,
+          "downward_gt45_mm2": 458.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            60.0,
+            4.0,
+            66.0
+          ],
+          "bed_contact_mm2": 216.0,
+          "downward_gt45_mm2": 239.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            60.0,
+            4.0,
+            66.0
+          ],
+          "bed_contact_mm2": 216.0,
+          "downward_gt45_mm2": 239.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            4.0,
+            66.0,
+            60.0
+          ],
+          "bed_contact_mm2": 240.0,
+          "downward_gt45_mm2": 263.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            4.0,
+            66.0,
+            60.0
+          ],
+          "bed_contact_mm2": 240.0,
+          "downward_gt45_mm2": 263.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 6383.22
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 884,
+          "volume_mm3": 6383.23,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 884,
+          "volume_mm3": 6383.23,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "ENV fork": {
+      "id": "17_env_fork",
+      "applies_4w": true,
+      "pose": "floor_down",
+      "mating_pose": {
+        "xyz_mm": [
+          52.0,
+          52.0,
+          3.0
+        ],
+        "bed_contact_mm2": 1936.1,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          52.0,
+          52.0,
+          3.0
+        ],
+        "bed_contact_mm2": 1936.1,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            52.0,
+            52.0,
+            3.0
+          ],
+          "bed_contact_mm2": 1936.1,
+          "downward_gt45_mm2": 0.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            52.0,
+            3.0,
+            52.0
+          ],
+          "bed_contact_mm2": 146.1,
+          "downward_gt45_mm2": 118.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            52.0,
+            3.0,
+            52.0
+          ],
+          "bed_contact_mm2": 146.1,
+          "downward_gt45_mm2": 118.2,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            3.0,
+            52.0,
+            52.0
+          ],
+          "bed_contact_mm2": 146.1,
+          "downward_gt45_mm2": 120.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            3.0,
+            52.0,
+            52.0
+          ],
+          "bed_contact_mm2": 146.1,
+          "downward_gt45_mm2": 120.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 5808.45
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 1744,
+          "volume_mm3": 5808.44,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 1744,
+          "volume_mm3": 5808.44,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    },
+    "ENV internal cradle": {
+      "id": "18_env_cradle",
+      "applies_4w": true,
+      "pose": "floor_down",
+      "mating_pose": {
+        "xyz_mm": [
+          46.0,
+          27.0,
+          2.0
+        ],
+        "bed_contact_mm2": 487.2,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "oriented": {
+        "xyz_mm": [
+          46.0,
+          27.0,
+          2.0
+        ],
+        "bed_contact_mm2": 487.2,
+        "downward_gt45_mm2": 0.0,
+        "fits_nominal_256": true,
+        "fits_with_6mm_brim_box": true
+      },
+      "other_standard_poses": {
+        "floor_down": {
+          "xyz_mm": [
+            46.0,
+            27.0,
+            2.0
+          ],
+          "bed_contact_mm2": 487.2,
+          "downward_gt45_mm2": 0.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_opening_up": {
+          "xyz_mm": [
+            46.0,
+            2.0,
+            27.0
+          ],
+          "bed_contact_mm2": 69.0,
+          "downward_gt45_mm2": 87.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "front_face_down": {
+          "xyz_mm": [
+            46.0,
+            2.0,
+            27.0
+          ],
+          "bed_contact_mm2": 69.0,
+          "downward_gt45_mm2": 87.9,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "east_side_down": {
+          "xyz_mm": [
+            2.0,
+            27.0,
+            46.0
+          ],
+          "bed_contact_mm2": 24.0,
+          "downward_gt45_mm2": 93.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        },
+        "west_side_down": {
+          "xyz_mm": [
+            2.0,
+            27.0,
+            46.0
+          ],
+          "bed_contact_mm2": 24.0,
+          "downward_gt45_mm2": 93.0,
+          "fits_nominal_256": true,
+          "fits_with_6mm_brim_box": true
+        }
+      },
+      "geometry": {
+        "components": 1,
+        "non_manifold_edges": 0,
+        "inconsistent_winding_edges": 0,
+        "volume_mm3": 974.34
+      },
+      "stl_checks": {
+        "stl_mm": {
+          "triangles": 680,
+          "volume_mm3": 974.34,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        },
+        "stl_oriented_mm": {
+          "triangles": 680,
+          "volume_mm3": 974.34,
+          "finite_positive_closed_connected": true,
+          "nonadjacent_crossings_gt_0p015mm": 0,
+          "near_boundary_BVH_contacts": 0
+        }
+      }
+    }
+  },
+  "total_resin_volume_mm3": {
+    "4W": 1346896.27,
+    "6W": 1874802.06
+  }
+}

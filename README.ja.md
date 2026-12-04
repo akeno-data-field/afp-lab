@@ -18,7 +18,7 @@ AFP Labは、明野データ実験フィールドの技術研究を担うリポ�
 | --- | --- | --- |
 | Protocol Research | どう通信すればよいか | AFPの仮想通信、マルチホップ、ACK、衝突・キュー実験 |
 | Radio Field Research | どこに設置すればよいか | 地形を考慮した点対点予測、面的な到達マップ |
-| Field Engineering | どう設置し維持すればよいか | 筐体・電源の設計資料（[移動局CAD](hardware/mobile-node/README.md)を含む）、フィールド検証前 |
+| Field Engineering | どう設置し維持すればよいか | 筐体・電源の設計資料（[固定局の寸法試作CAD](hardware/field-node/README.md)・[移動局CAD](hardware/mobile-node/README.md)）、フィールド検証前 |
 
 ![人工地形を用いた到達マップ](docs/images/coverage-synthetic.png)
 

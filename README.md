@@ -12,7 +12,7 @@ AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying
 | --- | --- | --- |
 | Protocol Research | How can we deliver observations and messages efficiently and reliably? | Experimental AFP packet format, multi-hop simulation, ACK, collision and queue experiments |
 | Radio Field Research | Where should devices be placed? | Terrain-based point-to-point prediction and single-source coverage map using GSI elevation data |
-| Field Engineering | How can we install and maintain equipment? | Enclosure and power design records, including [mobile node CAD](hardware/mobile-node/README.md); field validation pending |
+| Field Engineering | How can we install and maintain equipment? | Enclosure and power design records, including [fixed node fit-test CAD](hardware/field-node/README.md) and [mobile node CAD](hardware/mobile-node/README.md); field validation pending |
 
 ## Parent project: Akeno Data Experimental Field
 

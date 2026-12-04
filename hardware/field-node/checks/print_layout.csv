@@ -1,0 +1,19 @@
+part,file,4W,print_pose,x_mm,y_mm,z_mm,contact_mm2,downward_gt45_mm2,CAD_volume_mm3
+South power shell,01_power_shell.stl,True,front_opening_up_x_long,235.5,141.95,146.17,3538.8,34581.1,486061.11
+South radio shell,02_radio_shell.stl,True,front_opening_up_x_long,235.5,141.95,146.17,3538.8,34150.1,491068.43
+North cowl clamp and DLight seat,03_north_cowl.stl,True,east_side_down,236.5,81.6,82.0,612.0,4730.9,144954.68
+East wing shell,04_east_wing.stl,False,west_side_down,235.5,110.35,137.1,2976.6,33896.0,470747.9
+Front door 1,05_power_door.stl,True,front_face_down,125.0,121.5,3.6,15138.3,0.0,52964.84
+Front door 2,06_radio_door.stl,True,front_face_down,125.0,121.5,3.6,15138.3,0.0,52964.84
+Front door 3,07_wing_door.stl,False,front_face_down,118.0,121.5,3.6,14287.8,0.0,49945.19
+Component plate 1,08_power_carrier.stl,True,front_face_down,95.0,110.4,14.0,10375.7,28.5,42804.65
+Component plate 2,09_radio_carrier.stl,True,front_face_down,98.0,119.4,38.0,9165.7,1391.2,48486.31
+PV stop 1,10_power_pv_stop.stl,True,pv_flat,99.0,5.0,5.5,475.9,0.0,2617.34
+PV stop 2,11_radio_pv_stop.stl,True,pv_flat,99.0,5.0,5.5,475.9,0.0,2617.34
+PV stop 3,12_wing_pv_stop.stl,False,pv_flat,99.0,5.0,5.5,475.9,0.0,2617.34
+PV terminal cap 1,13_power_terminal_cap.stl,True,pv_flat,43.4,34.0,9.6,1360.0,40.8,4595.36
+PV terminal cap 2,14_radio_terminal_cap.stl,True,pv_flat,43.4,34.0,9.6,1360.0,40.8,4595.36
+PV terminal cap 3,15_wing_terminal_cap.stl,False,pv_flat,43.4,34.0,9.6,1360.0,40.8,4595.36
+DLight bezel,16_dlight_bezel.stl,True,inverted,60.0,66.0,4.0,1721.8,0.0,6383.22
+ENV fork,17_env_fork.stl,True,floor_down,52.0,52.0,3.0,1936.1,0.0,5808.45
+ENV internal cradle,18_env_cradle.stl,True,floor_down,46.0,27.0,2.0,487.2,0.0,974.34
