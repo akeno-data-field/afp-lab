@@ -1,8 +1,17 @@
 # Physical implementation / 実機実装の研究計画
 
-2026-12-04 · Initial hardware candidates and validation agenda; not validated build instructions or deployed firmware.
+Current status: two-node Field Survey v0.1 firmware prototype implemented and cross-compiled; physical operation unverified. The broader four-node observation/relay configuration remains a research plan.
 
-## Initial four-node configuration
+## Current two-node prototype
+
+| Role | Equipment | Implemented software |
+| --- | --- | --- |
+| TFN-01 fixed responder | ATOM Lite, TailBat, E220-JP, temporary enclosure | Receive survey requests, return AFP ACK and RSSI-bearing PONG. |
+| Mobile survey | Cardputer-Adv, Cap LoRa-1262, external E220-JP, microSD, internal battery | GNSS association, Graph/Status views, sound, markers and local session records. |
+
+Both nodes communicate through E220-JP. The Cap provides GNSS only; its SX1262 is not used for transmission. This subset has no relay, sensor integration or independent solar power. [The firmware guide](../firmware/README.md) owns build, upload and bench-operation steps; [the protocol contract](../firmware/PROTOCOL.md) owns packet and measurement semantics. Native tests and ESP32 cross-compilation do not verify RF communication, GNSS reception, real SD writes or battery-powered peripherals. Those checks remain necessary with the actual devices.
+
+## Planned four-node configuration
 
 | Role | Count | Candidate equipment |
 | --- | ---: | --- |
@@ -18,20 +27,20 @@ Retain the existing AFP packet codec, node semantics, RadioInterface, NodeClock 
 | Adapter | Status | Role |
 | --- | --- | --- |
 | Virtual E220 | Existing | Repeatable simulation baseline |
-| E220-JP / UART | Planned | Initial fixed/mobile communication |
+| E220-JP / UART | Firmware prototype implemented; physical verification pending | Initial fixed/mobile communication |
 | SX1262 / SPI | Planned, RF operation conditional on conformity verification | Direct-control radio research |
 
 The interface should declare capabilities rather than emulate unsupported observations. Verify maximum frame sizes, admission/queue semantics, real RF timing, receive metadata (RSSI and optional SNR), local time, and constraints on transmissions. A host send request is not proof of RF completion or destination delivery. Keep board-specific hardware access and UI separate from the shared protocol where practical. Do not introduce unnecessary abstractions before comparing actual adapters.
 
 Shared AFP frames do not establish radio interoperability. E220 internal framing and direct SX1262 framing must be treated as distinct until proven otherwise. An optional dual-radio bridge may forward compatible AFP messages between radio domains; evaluate interference, duplicate suppression, loop prevention, timing and energy before deploying it. Neither a bridge nor direct SX1262 transmission is required for the first E220 experiment.
 
-## Proposed validation sequence
+## Validation sequence
 
 | Step | Evidence required |
 | --- | --- |
 | 1. Hardware bring-up | Inventory and pin/power checks; bench operation of each supported component; safe power and thermal behavior. |
-| 2. E220 adapter | Bidirectional link, binary test vectors, RSSI and observable timing; compare with existing simulation semantics. |
-| 3. Fixed observation and mobile survey | Local records, time and GNSS association, recoverable data and comparison with field conditions. |
+| 2. E220 adapter | Native framing tests and binary vectors are available; verify actual bidirectional links, RSSI and observable timing against the recorded profile. |
+| 3. Fixed observation and mobile survey | Survey software is implemented; verify recoverable local records, GNSS association and power on hardware. Fixed environmental observation remains a separate integration step. |
 | 4. Mobile messaging | Direct two-node messaging first, then fixed relay and position exchange; verify delivery status. |
 | 5. SX1262 adapter | Confirm Japanese conformity conditions, then compare compatible direct links under recorded settings. |
 | 6. Optional experiments | Dual-radio bridging, compressed voice and mixed traffic, only as preceding evidence warrants. |
@@ -46,8 +55,10 @@ Confirm the exact module revision, technical conformity marking, approved antenn
 
 初期構成は固定局2台（ATOM Lite＋E220-JP＋観測機器）と移動局2台（Cardputer-Adv＋Cap LoRa-1262＋外付けE220-JP）。まずE220で共通通信網を実現し、SX1262は国内の認証条件と適合性を確認したうえで直接制御型無線の比較研究に利用する。固定局の完成を待たず、移動局間の直接通信も試す。内蔵電池の動作と、1S 18650外部電源の安全性・稼働時間は個別に検証する。[固定局の機構設計](../hardware/field-node/README.md)はRev. P0.1の寸法・組立試作版（4W標準、6Wは機械的拡張、スライス・実機組立は未完了）。[移動局の機構設計](../hardware/mobile-node/README.md)に傾斜背面CADとUSB-C充電回路の配置レビューを収録する。外付けE220-JPの機構配置は現行CADの対象外。
 
+この4ノード計画の最初の部分として、仮設固定局1台と移動測定局1台のField Survey v0.1を実装した。両局のクロスコンパイルとネイティブテストを行い、実機のRF通信・GNSS・microSD・電池駆動は未検証である。今回のファームウェアは中継・環境センサー・太陽光電源を扱わない。導入手順と仕様は[firmware/](../firmware/README.md)を参照する。
+
 RadioInterfaceとcapabilities()を起点とし、既存のAFPコアと無線機固有処理を分離する。無線機の違いを隠すために存在しない測定値を作らず、送信受付と実際の送信、到達確認を区別する。共通AFP仕様と電波上の互換性は別問題である。異種無線の中継は独立した研究課題とする。
 
-ここでは詳細配線・筐体寸法・RF設定・新しいパケット仕様を確定しない。実機の設計レビュー、電源・低温試験、通信実験を通じて決定し、再現可能な方法と結果を公開する。
+機器ごとの配線・設定の詳細はファームウェアの導入ガイド、筐体寸法はhardware配下の設計資料で管理する。RF設定は既存の実機から読み出したプロファイルを使用し、この計画書から設定値を推定しない。電源・低温試験・通信実験の方法と確認結果を再現可能な形で記録する。
 
-Related: [v0.7 architecture](architecture.md) · [protocol research](protocol-research.md) · [application research](application-research.md) · [Field Engineering](field-engineering.md).
+Related: [architecture](architecture.md) · [protocol research](protocol-research.md) · [application research](application-research.md) · [Field Engineering](field-engineering.md).

@@ -1,0 +1,32 @@
+name: Firmware build and host tests
+on:
+  push:
+    paths: ['firmware/**', 'afp_lab/afp.py', '.github/workflows/firmware.yml']
+  pull_request:
+    paths: ['firmware/**', 'afp_lab/afp.py', '.github/workflows/firmware.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: '1.6.0'
+      - name: Install pinned ESP32 toolchain
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.7
+          arduino-cli lib install --no-deps M5GFX@0.3.1 M5Unified@0.3.1 M5Cardputer@1.1.1 TinyGPSPlus@1.0.3
+      - name: Portable core, UART, integration, GNSS and logging tests
+        run: python firmware/tests/run_native.py --tinygps-source "$HOME/Arduino/libraries/TinyGPSPlus/src"
+      - name: Compile both boards and setup sketches
+        run: python firmware/tools/compile.py

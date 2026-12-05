@@ -1,0 +1,168 @@
+# AFP Field Survey firmware
+
+固定局（ATOM Lite）と移動局（Cardputer-Adv）で、E220の往復通信とGNSS軌跡を記録する最初の実機向け実装です。ファームウェアの版は `field-survey-0.1.0` です。
+
+**現在の状態：ホスト上の自動テストと、対象ESP32向けの全5ターゲットのコンパイルに成功。実機への書き込み・無線通信・GNSS受信・microSD記録・電池駆動は、これから確認します。** ソフトウェアの検証内容と限界は [validation](../docs/validation.md)、通信・データの正確な意味は [PROTOCOL.md](PROTOCOL.md) にまとめています。
+
+## 構成
+
+| 役割 | 機材 | スケッチ |
+| --- | --- | --- |
+| 固定局・AFP ID 1 | ATOM Lite + TailBat + Unit LoRaE220-920 JP | [fixed_node](fixed_node/fixed_node.ino) |
+| 移動局・AFP ID 2 | Cardputer-Adv + Cap LoRa-1262のGNSS + 外付けE220 JP + microSD | [mobile_node](mobile_node/mobile_node.ino) |
+| 初回設定の読み取り | 上記の各ホストと、それぞれに接続するE220 | [E220ReadConfig](examples/E220ReadConfig/E220ReadConfig.ino) |
+| Cardputer到着前の2局試験 | 2台目のATOM Lite + E220（移動局役） | [AtomLoopbackTest](examples/AtomLoopbackTest/AtomLoopbackTest.ino) |
+
+CapのSX1262は使用しません。GNSSはUART、E220はGroveの別UART、microSDはSPIを使います。SX1262のCSをHIGHにしてからSDを初期化します。初代Cardputerを対象としたピン配置ではありません。
+
+| 接続 | ホスト側のGPIO |
+| --- | --- |
+| ATOM Lite → E220 | RX 32（白）、TX 26（黄） |
+| Cardputer-Adv → E220 | RX 1（白）、TX 2（黄） |
+| Cardputer-Adv → Cap GNSS | RX 15、TX 13、115200 bps / 8N1 |
+| Cardputer-Adv → microSD | CS 12、SCK 40、MISO 39、MOSI 14 |
+
+ピンの根拠は [ATOM Lite](https://docs.m5stack.com/en/core/ATOM%20Lite)、[Cardputer-Adv](https://docs.m5stack.com/en/core/Cardputer-Adv)、[Cap LoRa-1262](https://docs.m5stack.com/en/cap/Cap_LoRa-1262)、[E220 JP](https://docs.m5stack.com/en/unit/Unit_LoRaE220-920) の公式資料です。GPIO定義は [AFPBoard.h](libraries/AFPBoard/src/AFPBoard.h) と [AFPCardputer.h](libraries/AFPCardputer/src/AFPCardputer.h) にあります。
+
+## 1. ビルド環境
+
+以下の組み合わせでコンパイルを確認しています。Pythonと [Arduino CLI 1.6.0](https://github.com/arduino/arduino-cli/releases/tag/v1.6.0) を用意し、リポジトリのルートで実行します。既存のArduino CLI設定がある場合、`config init` は不要です。
+
+```sh
+arduino-cli config init
+arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core update-index
+arduino-cli core install esp32:esp32@3.3.7
+arduino-cli lib install --no-deps M5GFX@0.3.1 M5Unified@0.3.1 M5Cardputer@1.1.1 TinyGPSPlus@1.0.3
+python firmware/tools/compile.py
+```
+
+`compile.py` はリポジトリ内の共通ライブラリを自動的に指定します。Arduinoのユーザーライブラリへコピーする必要はありません。全5ターゲットを `firmware/build/` にビルドします。機材への書き込みは行いません。
+
+| ターゲット名 | 用途 | ボード |
+| --- | --- | --- |
+| `fixed` | 固定局 | `esp32:esp32:m5stack_atom` |
+| `atom-survey` | ATOMを使う移動局役の試験 | 同上 |
+| `config-atom` | ATOM上でのE220設定読み取り | 同上 |
+| `mobile` | Cardputer移動局 | `esp32:esp32:m5stack_cardputer`、Flash 8 MB、`default_8MB`、PSRAM無効 |
+| `config-cardputer` | Cardputer上でのE220設定読み取り | 同上 |
+
+個別にビルドする例：`python firmware/tools/compile.py fixed mobile`。独自のCLI設定は `--cli` と `--config-file` で指定できます。
+
+Arduino IDEを使う場合は、上記バージョンのボード・外部ライブラリを用意し、`firmware/libraries/` 内の5個のライブラリディレクトリをスケッチブックの `libraries/` へコピーして、対象の `.ino` を開きます。Cardputer側は上記の8 MBパーティション、USB CDC On Boot有効、Erase All Flash無効にします。
+
+## 2. 動作確認済みのE220設定を読み取る
+
+今回のプログラムは、動作確認に使ったE220の周波数・出力・通信条件を引き継ぎます。最初に各ホストで読み取りスケッチを1回実行し、そのホストのESP32 NVSに設定のコピーを保存してください。E220への設定書き込みはありません。
+
+読み取りと本番ファームウェアは **同じホスト、同じE220、同じパーティション設定** で使います。E220の設定や接続する個体を変えた場合は、読み取りからやり直します。ESP32の全消去でも保存したコピーは消えます。通常動作中に設定が変わっていないことを自動照合する仕組みはありません。
+
+### DIPスイッチ
+
+M5Stackの現行公式資料では、スイッチの **ONが論理0** です。基板表示を確認して操作してください。
+
+| モード | M0 / スイッチ1 | M1 / スイッチ2 |
+| --- | --- | --- |
+| 設定読み取り | OFF / 1 | OFF / 1 |
+| 通常送受信 | ON / 0 | ON / 0 |
+
+根拠：[Unit LoRaE220-920 — Working Modes](https://docs.m5stack.com/en/unit/Unit_LoRaE220-920)。設定モードのUARTは9600 bps / 8N1です。
+
+### 読み取り操作
+
+1. `arduino-cli board list` でUSBポート名を確認します。以下の `YOUR_ATOM_PORT` / `YOUR_CARDPUTER_PORT` は実際のポート名（例：`COM3`、`/dev/ttyUSB0`、`/dev/cu.usbmodem...`）に置き換えます。
+2. 対象ホストへ読み取りスケッチを書き込みます。
+3. E220を設定モードにして、USBシリアルモニターを115200 bpsで開きます。
+4. モードが安定してから `R` を送ります。読み取りコマンドは `C1 00 08` のみです。
+5. `SAVED` と設定の表示を確認し、E220を通常送受信モードへ戻します。
+6. 本番の局用ファームウェアを書き込みます。**Erase All Flashは使いません。**
+
+```sh
+arduino-cli upload --fqbn esp32:esp32:m5stack_atom --port YOUR_ATOM_PORT --input-dir firmware/build/config-atom firmware/examples/E220ReadConfig
+arduino-cli monitor --port YOUR_ATOM_PORT --config baudrate=115200
+```
+
+Cardputer側も同じ操作です。
+
+```sh
+arduino-cli upload --fqbn esp32:esp32:m5stack_cardputer:FlashSize=8M,PartitionScheme=default_8MB,PSRAM=disabled --port YOUR_CARDPUTER_PORT --input-dir firmware/build/config-cardputer firmware/examples/E220ReadConfig
+arduino-cli monitor --port YOUR_CARDPUTER_PORT --config baudrate=115200
+```
+
+書き込み前にはシリアルモニターを閉じます。読み取りエラーなら、電源・配線・DIPを確認し、リセットしてから再実行します。設定モードでないまま `R` を送らないでください。
+
+`Packet RSSI: disabled` の場合、通信試験はできますがRSSI欄は空欄になります。RSSI付き測定を行うには、これまで使用した設定方法で両局のパケットRSSI出力を有効にして、再度読み取ります。鍵レジスターは読み出せないため、鍵の一致はこのスケッチでは確認できません。
+
+透過モードでは、通常は両E220の物理アドレスとチャネルを合わせます。固定送信モードでは、この実装は物理宛先 `FFFF` と読み取ったチャネルで送信します。AFPの論理ID 1 / 2はこれらと別です。詳しくは [無線境界](PROTOCOL.md#radio-boundary) を参照してください。
+
+## 3. 固定局・移動局を書き込む
+
+```sh
+arduino-cli upload --fqbn esp32:esp32:m5stack_atom --port YOUR_ATOM_PORT --input-dir firmware/build/fixed firmware/fixed_node
+arduino-cli upload --fqbn esp32:esp32:m5stack_cardputer:FlashSize=8M,PartitionScheme=default_8MB,PSRAM=disabled --port YOUR_CARDPUTER_PORT --input-dir firmware/build/mobile firmware/mobile_node
+```
+
+固定局は電源投入後に自動で待ち受けます。移動局は、microSDと保存済みE220設定を確認してから `ENTER` で記録を始めます。GNSS未測位でも通信試験を始められます。座標は測位できるまで空欄です。
+
+Cardputerが書き込みモードに入らない場合は、[公式のDownload Mode手順](https://docs.m5stack.com/en/core/Cardputer-Adv)を使います。ボード・ポートの選択を確認し、全消去で解決しようとする前に保存済み設定への影響を確認してください。
+
+## 4. 出発前の机上テスト
+
+1. 固定局を起動し、シリアル出力に `TFN-01 READY` が出ることを確認します。`E220 CONFIG REQUIRED` なら設定読み取りへ戻ります。
+2. CardputerにmicroSDを挿入して起動し、`ENTER` で開始します。`REC` が表示され、複数回の `SUCCESS`、上下のRSSI、RTTを確認します。`RF` は設定コピーがあるという意味で、通信成立の証明ではありません。
+3. `TAB` でGraph / Statusを切り替え、`M` でマーカーを1回入れます。
+4. 固定局の電源を一時的に切り、`TIMEOUT` とリンク喪失を確認します。再投入して成功・復帰を確認します。最初のUNKNOWNからの遷移では通知音を鳴らしません。
+5. 屋外でGNSSの測位を確認します。古い測位は2.5秒で無効になります。
+6. USBを抜いた状態で、各局・E220・GNSS・SD記録が継続することを確認します。電池持続時間は実測していません。
+7. `ENTER` を2回押して停止し、`SAVED` を待ちます。処理中の測定を完了し、最後のACKのホスト送信待機も終えてからファイルを閉じるため、停止には数秒〜20秒程度かかることがあります。`FINISHING / SAVING` 中は電源を切らずに待ちます。
+8. SDをPCで読み、4ファイルとマーカー、欠損値、軌跡が保存されたことを確認します。その後、新しいセッションを開始して走行します。
+
+2台目のATOMがある場合は、Cardputerの代わりに `atom-survey` を書き込むと、GNSS・SDを使わない2局の往復試験ができます。`AtomLoopbackTest` は2台の無線を使う名前付きサンプルで、UARTの電気的ループバックではありません。シリアルの `S` で停止、`R` で新しいセッションを開始します。
+
+## 5. 操作と画面
+
+| キー | 動作 |
+| --- | --- |
+| `ENTER` | 待機中：新しい記録を開始 |
+| `ENTER` → 4秒以内にもう一度 `ENTER` | 記録中：停止を確定 |
+| `DEL` | 停止確認を取り消す（4秒経過でも取り消し） |
+| `TAB` | Graph / Status切り替え |
+| `M` | 位置・時刻付きマーカーを記録 |
+| `S` | 通知音ON / OFF |
+| `SPACE` | バックライトON / OFF。測定・記録は継続 |
+
+Graphは直近5分のUP / DOWN RSSIと結果を表示します。UPは固定局が受信したPING、DOWNは移動局が受信したPONGです。RSSIは緑 / 青、結果の帯は成功が緑、応答タイムアウトが赤、ローカル送信エラーが黄です。欠測値を線で補間しません。表示範囲は−130〜−50 dBmで、範囲外の値は画面端に丸めますが、CSVには元の値を保存します。
+
+Statusは最新の上下RSSI、往復成功率、RTT、件数、高度などを表示します。未取得・期限切れの値は `--` です。`~` 付きの電池残量は推定値です。画面表示は英数字です。
+
+要求する測定間隔は10秒、応答期限は15秒です。同時に進行する測定は1件で、遅れた回を一気に送ることはありません。ACKとPONGを独立して送信するため、各局で5秒＋UART送信時間の間隔を置いています。これらは初回机上試験のための暫定値で、RFの実測結果に応じて調整します。
+
+## 6. 記録データ
+
+microSDの `/survey/<session-idの8桁hex>-<衝突回避番号>/` に保存します。GNSSの時刻が取れなくてもディレクトリを作成でき、同名の既存記録を上書きしません。
+
+| ファイル | 内容 |
+| --- | --- |
+| `survey.csv` | 完了した各測定。位置、上下RSSI、RTT、結果、ACK観測など |
+| `track.csv` | 通信結果と独立した1 HzのGNSSスナップショット |
+| `events.csv` | 開始・停止、マーカー、リンク変化、AFPイベント、保存できた場合のSDエラー |
+| `session.json` | ソフトウェア版、測定条件、設定読み取り値、各指標の意味 |
+
+列定義、時刻・位置の対応、欠損と成功率の定義は [保存契約](PROTOCOL.md#observation-and-storage) を参照してください。書き込み失敗時は `REC` を解除し、画面とシリアルへエラーを出して新規測定を停止します。flushは約1秒ごとですが、突然の電源断によるデータ消失を防ぎ切る保証はありません。
+
+記録した位置情報はSDに残ります。実測ログをリポジトリへ入れる場合は公開範囲を確認してください。ローカル作業用の `firmware/local/` はGitの追跡対象から除外しています。
+
+## 開発・検証
+
+共通ライブラリの責務は [PROTOCOL.md](PROTOCOL.md#implementation-boundaries) にあります。Python側のシミュレーションは変更していません。
+
+```sh
+python firmware/tests/run_native.py --tinygps-source /path/to/Arduino/libraries/TinyGPSPlus/src
+python firmware/tools/compile.py
+python -m unittest -v
+python -m afp_lab.lab --out experiments/regression
+```
+
+最初のコマンドは `g++` が必要です。TinyGPSPlusには実際の1.0.3ソースを指定します。指定しなければGNSS・SD・UIのテストは実行されず、その旨を表示します。SDと表示・キー入力はホスト上では模擬IOです。任意で `--sanitize` を付けてASan / UBSanを使えます。
+
+[firmware.yml](../.github/workflows/firmware.yml) も同じバージョンの依存関係でホストテストと全5ターゲットのコンパイルを行います。実機での測定結果は、ソフトウェアテストの結果と区別して記録します。

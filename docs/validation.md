@@ -1,5 +1,23 @@
 # Validation and evidence / 検証記録
 
+## Field Survey firmware software verification
+
+Field Survey v0.1 has been implemented for an ATOM Lite fixed responder and a Cardputer-Adv survey terminal. The evidence below is software verification, not a physical radio experiment. Build/upload instructions are maintained in [the firmware guide](../firmware/README.md); measurement and wire semantics are maintained in [the protocol contract](../firmware/PROTOCOL.md).
+
+| Check | Evidence |
+| --- | --- |
+| ESP32 cross-compilation | All five targets passed using Arduino CLI 1.6.0 and ESP32 Arduino core 3.3.7: fixed responder, mobile survey, Atom survey test, and E220 configuration reader on Atom and Cardputer. |
+| Mobile dependencies | M5Cardputer 1.1.1, M5Unified 0.3.1, M5GFX 0.3.1 and TinyGPSPlus 1.0.3. |
+| Portable AFP core and survey | Seven native test suites passed: codec bounds, bounded queues, ACK matching/expiry, four-packet pacing, response correlation, local errors and long runs. Includes 2,000 measurements and sequence rollover. |
+| Python/C++ wire compatibility | Three native vectors, five Python round trips and five malformed inputs passed against the existing Python codec. |
+| E220 adapter | Native tests passed for profile decoding, fragmented/adjacent UART input, optional RSSI, bounded parsing, write pacing and register readback. |
+| Combined protocol/adapter | Five integration suites passed using test UART endpoints, including the four-frame exchange and physical-link addressing independent of AFP node IDs. |
+| Cardputer services | Native tests passed using the actual TinyGPSPlus parser with simulated serial, filesystem, display and keyboard I/O. Covers invalid/stale GNSS, session records, storage failures and UI controls. |
+
+The shared core builds with C++11 and `-Wall -Wextra -Werror -pedantic`. AddressSanitizer/UndefinedBehaviorSanitizer checks passed for the portable core with leak detection disabled because the execution environment does not support LeakSanitizer. None of these checks evaluates real UART electrical behavior, RF airtime, GNSS reception, a physical SD card, display readability, antenna installation or battery-powered peripherals.
+
+The final Python regression also passed: `python -m unittest -v` completed all 75 tests in 2.936 seconds, and all eight bundled simulation scenarios retained the baseline results below. The firmware is an additional implementation; the Python algorithms and bundled scenarios remain unchanged. Current reproduction commands and hosted CI configuration are in the firmware guide. A local test pass must not be presented as a completed GitHub Actions run.
+
 ## Wide-area coverage update (2026-12-02)
 
 The project operator reported successful completion of two real GSI-backed coverage calculations at a 15 km radius, from Akeno and Nakayama. The study compares hypothetical antenna placements (3 m and 10 m above ground respectively); it is not a controlled comparison of terrain alone, nor measured radio coverage. See [Field Note 005](https://akeno-data-field.kenkoichiban.jp/notes/field-note-005/).
@@ -53,4 +71,4 @@ Earlier original [test logs and design notes](history/README.md) retain the hist
 
 ## Not validated
 
-No actual AFP radio adapter or embedded firmware; no bench calibration of E220 timing, receive framing, sensitivity, energy or regulatory compliance; no field measurements, statistical coverage confidence, real time synchronization, long-term equipment endurance or disaster-use readiness. macOS and Raspberry Pi OS are plausible Python targets but not verified here. The E220 source investigation is separate from measured behavior. The planner is local research software, not a hardened public network service.
+The AFP firmware and E220 UART adapter are implemented, but their physical operation has not been verified: no RF bench calibration of timing, receive framing, sensitivity, energy or regulatory compliance; no actual GNSS, microSD or battery-power integration test with this firmware; no field measurements, statistical coverage confidence, real time synchronization, long-term equipment endurance or disaster-use readiness. macOS and Raspberry Pi OS are plausible Python targets but not verified here. Source investigation, native tests and cross-compilation are separate from measured hardware behavior. The planner is local research software, not a hardened public network service.

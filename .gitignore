@@ -28,3 +28,8 @@ Thumbs.db
 *.pem
 *.key
 *.zip
+
+# Local embedded builds and tool caches; captured GNSS tracks stay private.
+/firmware/build/
+/firmware/.pio/
+/firmware/local/
