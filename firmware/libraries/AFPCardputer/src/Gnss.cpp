@@ -165,6 +165,7 @@ void Gnss::parseSentence(uint64_t nowMs) {
     }
     fix_.utc[0] = '\0';
     fix_.utcValid = rmcUtc(fields[1], fields[9], fix_.utc, sizeof(fix_.utc));
+    if (fix_.utcValid) clock_.sync(fix_.utc, nowMs, fix_.locationValid);
     double knots;
     fix_.speedValid = fix_.locationValid && number(fields[7], knots) && knots >= 0 &&
                       gps_.speed.isValid();
@@ -195,13 +196,15 @@ survey::GnssFix Gnss::snapshot(uint64_t nowMs, uint32_t maxAgeMs) {
   out.capturedMs = nowMs;
   out.ageMs = haveRmc_ ? boundedAge(nowMs, rmcAtMs_) : UINT32_MAX;
   if (!haveRmc_ || out.ageMs > maxAgeMs) {
-    out.locationValid = out.utcValid = out.speedValid = false;
-    out.utc[0] = '\0';
+    out.locationValid = out.speedValid = false;
   }
   if (!haveGga_ || boundedAge(nowMs, ggaAtMs_) > maxAgeMs) {
     out.altitudeValid = out.satellitesValid = false;
   }
   if (!out.locationValid) out.altitudeValid = out.speedValid = false;
+  out.utcValid = clock_.read(nowMs, out.utc, sizeof(out.utc), out.utcSyncAgeMs);
+  out.utcSource = !out.utcValid ? survey::UtcSource::Unknown :
+      (out.utcSyncAgeMs <= maxAgeMs ? survey::UtcSource::GnssAnchored : survey::UtcSource::Holdover);
   return out;
 }
 

@@ -13,6 +13,12 @@ static const uint8_t kPong = 2;
 // mistaken for a successful compact survey.
 static const uint8_t kPingCompact = 3;
 static const uint8_t kAckSurvey = 4;
+// Opt-in request: old mobile clients still receive the exact v0.2 ACK.
+static const uint8_t kPingStatus = 5;
+static const uint8_t kAckStatus = 6;
+static const size_t kStatusAckBytes = 16;
+enum class UtcSource : uint8_t { Unknown, GnssAnchored, Holdover };
+const char* utcSourceName(UtcSource source);
 static const size_t kPingBytes = 11;
 static const size_t kPongBytes = 14;
 
@@ -26,6 +32,8 @@ struct GnssFix {
   uint32_t ageMs;
   uint64_t capturedMs;
   char utc[25];
+  UtcSource utcSource;
+  uint32_t utcSyncAgeMs;
   GnssFix();
 };
 
@@ -41,6 +49,10 @@ struct Sample {
   bool uplinkRssiValid, downlinkRssiValid, rttValid;
   int16_t uplinkRssiDbm, downlinkRssiDbm;
   uint32_t rttMs;
+  bool fixedStatusValid;
+  uint32_t fixedBootId, fixedUptimeS;
+  bool fixedKeepAlive;
+  // TailBat has no battery voltage sensor; CSV leaves fixed_battery_mv blank.
   bool pingAcked;
   bool txSubmitted;
   Result result;
@@ -61,6 +73,7 @@ struct SurveyConfig {
   uint32_t responseTimeoutMs;
   uint32_t maxFixAgeMs;
   bool compactAck;  // Default false for existing host tests/clients.
+  bool requestStatus; // Opt-in; requires v0.3 responder.
   SurveyConfig();
 };
 
@@ -118,12 +131,17 @@ class Responder : public NodeListener {
  public:
   Responder(Node& node, uint16_t peerId, NodeListener* diagnostics = 0);
   size_t ackPayload(const Packet&, const RxMetadata&, uint8_t*, size_t) override;
+  void setStatus(uint32_t bootId, bool keepAlive) {
+    bootId_ = bootId; keepAlive_ = keepAlive;
+  }
   void onData(const Packet& packet, const RxMetadata& metadata) override;
   void onNodeEvent(const NodeEvent& event) override;
  private:
   Node& node_;
   uint16_t peerId_;
   NodeListener* diagnostics_;
+  uint32_t bootId_;
+  bool keepAlive_;
 };
 
 const char* resultName(Result result);

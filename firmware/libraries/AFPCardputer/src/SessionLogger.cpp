@@ -53,6 +53,14 @@ class Row {
 void utc(Row& row, const survey::GnssFix& fix) {
   if (fix.utcValid && fix.utc[0]) row.text(fix.utc); else row.empty();
 }
+void clockFields(Row& row, const survey::GnssFix& fix) {
+  row.text(survey::utcSourceName(fix.utcSource));
+  if (fix.utcValid && fix.utcSyncAgeMs != UINT32_MAX) row.integer(fix.utcSyncAgeMs); else row.empty();
+}
+void batteryFields(Row& row, int mv, int pct) {
+  if (mv > 0) row.integer(mv); else row.empty();
+  if (pct >= 0 && pct <= 100) row.integer(pct); else row.empty();
+}
 void location(Row& row, const survey::GnssFix& fix) {
   if (fix.locationValid) {
     row.number(fix.latitude, 7); row.number(fix.longitude, 7);
@@ -89,7 +97,7 @@ SessionInfo::SessionInfo()
     : sessionId(0), nodeId(2), peerId(1), intervalMs(10000),
       responseTimeoutMs(15000), maxFixAgeMs(2500), radioUartBaud(9600),
       radioTxGuardMs(0), radioSettingsVerified(false), radioRssiEnabled(false),
-      radioFixedMode(false), compactAck(false), radioChannel(0), firmwareRevision("unknown") {
+      radioFixedMode(false), compactAck(false), requestStatus(false), radioChannel(0), firmwareRevision("unknown") {
   memset(radioRegisters, 0, sizeof(radioRegisters));
 }
 
@@ -140,9 +148,9 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
   startedMs_ = lastFlushMs_ = nowMs;
   samplesWritten_ = 0;
   active_ = true;
-  if (!write(survey_, "utc,elapsed_ms,node_id,peer_id,seq,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,uplink_rssi_dbm,downlink_rssi_dbm,rtt_ms,result,session_id,completed_elapsed_ms,tx_submitted,ping_acked,utc_valid,alt_valid,speed_valid\n") ||
-      !write(track_, "utc,elapsed_ms,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,utc_valid,alt_valid,speed_valid\n") ||
-      !write(events_, "utc,elapsed_ms,event,lat,lon,gnss_valid,fix_age_ms,detail\n")) return false;
+  if (!write(survey_, "utc,elapsed_ms,node_id,peer_id,seq,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,uplink_rssi_dbm,downlink_rssi_dbm,rtt_ms,result,session_id,completed_elapsed_ms,tx_submitted,ping_acked,utc_valid,alt_valid,speed_valid,utc_source,utc_sync_age_ms,mobile_battery_mv_at_completion,mobile_battery_pct_at_completion,fixed_boot_id,fixed_uptime_s,fixed_keepalive,fixed_battery_mv\n") ||
+      !write(track_, "utc,elapsed_ms,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,utc_valid,alt_valid,speed_valid,utc_source,utc_sync_age_ms,mobile_battery_mv,mobile_battery_pct\n") ||
+      !write(events_, "utc,elapsed_ms,event,lat,lon,gnss_valid,fix_age_ms,detail,utc_source,utc_sync_age_ms\n")) return false;
 
   char revision[192];
   if (!jsonString(info.firmwareRevision, revision, sizeof(revision)))
@@ -150,7 +158,7 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
   char metadata[2300];
   // Never disclose the module key; the hardware readback cannot reveal it.
   const int n = snprintf(metadata, sizeof(metadata),
-      "{\n  \"schema\": \"afp-field-survey-1\",\n"
+      "{\n  \"schema\": \"afp-field-survey-2\",\n"
       "  \"firmware_revision\": \"%s\",\n  \"session_id\": %lu,\n"
       "  \"node_id\": %u, \"peer_id\": %u,\n"
       "  \"board\": \"M5Stack Cardputer-Adv\",\n"
@@ -158,7 +166,7 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
       "  \"boot_monotonic_start_ms\": %llu,\n"
       "  \"measurement_interval_ms\": %lu, \"response_timeout_ms\": %lu,\n"
       "  \"gnss_track_interval_ms\": 1000, \"max_fix_age_ms\": %lu,\n"
-      "  \"utc_semantics\": \"GNSS RMC fix timestamp; not sample start UTC; blank if unknown or stale\",\n"
+      "  \"utc_semantics\": \"GNSS-anchored monotonic estimate at observation; utc_source and utc_sync_age_ms distinguish holdover; blank before anchor\",\n"
       "  \"altitude_reference\": \"NMEA GGA mean sea level, metres\",\n"
       "  \"survey_mode\": \"%s\",\n"
       "  \"rtt_semantics\": \"local monotonic host request to validated response; includes queue and processing\",\n"
@@ -176,7 +184,7 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
       revision, static_cast<unsigned long>(info.sessionId), info.nodeId, info.peerId,
       static_cast<unsigned long long>(nowMs), static_cast<unsigned long>(info.intervalMs),
       static_cast<unsigned long>(info.responseTimeoutMs), static_cast<unsigned long>(info.maxFixAgeMs),
-      info.compactAck ? "compact_ack" : "legacy_pong",
+      info.compactAck ? (info.requestStatus ? "compact_status" : "compact_ack") : "legacy_pong",
       info.radioSettingsVerified ? "true" : "false", static_cast<unsigned long>(info.radioUartBaud),
       static_cast<unsigned long>(info.radioTxGuardMs), info.radioChannel,
       info.radioRssiEnabled ? "true" : "false", info.radioFixedMode ? "true" : "false",
@@ -206,7 +214,7 @@ bool SessionLogger::write(File& file, const char* text) {
   return true;
 }
 
-bool SessionLogger::logSample(const survey::Sample& sample) {
+bool SessionLogger::logSample(const survey::Sample& sample, int batteryMv, int batteryPercent) {
   if (!recording()) return false;
   Row row;
   utc(row, sample.fix);
@@ -220,17 +228,24 @@ bool SessionLogger::logSample(const survey::Sample& sample) {
   row.integer(sample.completedMs >= startedMs_ ? sample.completedMs - startedMs_ : 0);
   row.flag(sample.txSubmitted); row.flag(sample.pingAcked);
   row.flag(sample.fix.utcValid); row.flag(sample.fix.altitudeValid); row.flag(sample.fix.speedValid);
+  clockFields(row, sample.fix);
+  batteryFields(row, batteryMv, batteryPercent);
+  if (sample.fixedStatusValid) {
+    row.integer(sample.fixedBootId); row.integer(sample.fixedUptimeS); row.flag(sample.fixedKeepAlive);
+    row.empty(); // TailBat voltage is not observable in this hardware.
+  } else { row.empty(); row.empty(); row.empty(); row.empty(); }
   if (!write(survey_, row.finish())) return false;
   ++samplesWritten_;
   return true;
 }
 
-bool SessionLogger::logTrack(const survey::GnssFix& fix, uint64_t nowMs) {
+bool SessionLogger::logTrack(const survey::GnssFix& fix, uint64_t nowMs, int batteryMv, int batteryPercent) {
   if (!recording()) return false;
   Row row;
   utc(row, fix); row.integer(nowMs >= startedMs_ ? nowMs - startedMs_ : 0);
   location(row, fix);
   row.flag(fix.utcValid); row.flag(fix.altitudeValid); row.flag(fix.speedValid);
+  clockFields(row, fix); batteryFields(row, batteryMv, batteryPercent);
   return write(track_, row.finish());
 }
 
@@ -243,7 +258,7 @@ bool SessionLogger::logEvent(const char* event, uint64_t nowMs,
   else { row.empty(); row.empty(); }
   row.flag(fix.locationValid);
   if (fix.ageMs == UINT32_MAX) row.empty(); else row.integer(fix.ageMs);
-  row.text(detail);
+  row.text(detail); clockFields(row, fix);
   return write(events_, row.finish());
 }
 
@@ -264,10 +279,25 @@ void SessionLogger::closeFiles() {
   active_ = false;
 }
 
-bool SessionLogger::close(uint64_t nowMs) {
+bool SessionLogger::close(uint64_t nowMs, bool normalEnd) {
+  const bool wasActive = active_;
   bool ok = healthy_;
   if (active_ && healthy_) ok = flush(nowMs, true);
   closeFiles();
+  if (ok && wasActive && normalEnd) {
+    // Marker is written only after normal stop and CSV flush/close. A missing
+    // or incomplete marker means completion was not confirmed, not why.
+    char path[100]; snprintf(path, sizeof(path), "%s/completion.json", directory_);
+    File marker = SD.open(path, FILE_WRITE);
+    if (!marker) return fail("Completion marker open failed");
+    char content[160]; snprintf(content,sizeof(content),
+      "{\"status\":\"complete\",\"samples\":%lu,\"elapsed_ms\":%llu}\n",
+      static_cast<unsigned long>(samplesWritten_),
+      static_cast<unsigned long long>(nowMs >= startedMs_ ? nowMs - startedMs_ : 0));
+    const bool written = write(marker,content); marker.flush();
+    const bool error = marker.getWriteError() != 0; marker.close();
+    if (!written || error) return fail("Completion marker write failed");
+  }
   return ok;
 }
 
@@ -279,6 +309,7 @@ bool SessionLogger::fail(const char* reason) {
     Row row;
     row.empty(); row.empty(); row.text("storage_error");
     row.empty(); row.empty(); row.flag(false); row.empty(); row.text(error_);
+    row.text("unknown"); row.empty();
     const char* diagnostic = row.finish();
     if (diagnostic) events_.write(reinterpret_cast<const uint8_t*>(diagnostic), strlen(diagnostic));
     events_.flush();

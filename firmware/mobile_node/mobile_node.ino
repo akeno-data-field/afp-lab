@@ -17,13 +17,13 @@ bool radioReady = false, sessionOpen = false, stopping = false;
 uint64_t readyAtMs = 0, nextTrackMs = 0;
 uint64_t txGuardUntilMs = 0;
 uint64_t nextBatteryMs = 0;
-int batteryPercent = -1;
+int batteryPercent = -1, batteryMv = -1;
 const char* message = "ENTER: START";
 
 class Observer : public afp::survey::SurveyListener {
  public:
   void onSample(const afp::survey::Sample& sample) override {
-    if (sessionOpen) logger.logSample(sample);
+    if (sessionOpen) logger.logSample(sample, batteryMv, batteryPercent);
     Serial.printf("%llu,%lu,%s\n",
       static_cast<unsigned long long>(sample.startedMs),
       static_cast<unsigned long>(sample.seq), afp::survey::resultName(sample.result));
@@ -72,6 +72,7 @@ void startSession(uint64_t now) {
   memcpy(info.radioRegisters, radioProfile.raw, sizeof(info.radioRegisters));
   info.firmwareRevision = afp::board::kFirmwareVersion;
   info.compactAck = afp::board::kCompactSurvey;
+  info.requestStatus = afp::board::kCompactSurvey && afp::board::kMobileRequestStatus;
   if (!logger.beginSession(info, now)) { message = logger.error(); return; }
   if (!survey->start(now, info.sessionId)) {
     logger.close(now); message = "SURVEY BUSY"; return;
@@ -99,7 +100,9 @@ void setup() {
     afp::board::printProfile(Serial, radioProfile);
   }
   static afp::Node mobile(radio, afp::board::nodeConfig(afp::board::kMobileId));
-  static afp::survey::SurveyEngine engine(mobile, afp::board::surveyConfig(), observer);
+  auto surveyConfig = afp::board::surveyConfig();
+  surveyConfig.requestStatus = afp::board::kMobileRequestStatus && surveyConfig.compactAck;
+  static afp::survey::SurveyEngine engine(mobile, surveyConfig, observer);
   node = &mobile; survey = &engine;
   readyAtMs = afp::board::nowMs() + 1000;
   message = !radioReady ? "E220 CONFIG REQUIRED" :
@@ -110,6 +113,11 @@ void loop() {
   const uint64_t now = afp::board::nowMs();
   gnss.poll(now);
   latestFix = gnss.snapshot(now, afp::board::kMaxFixAgeMs);
+  if (now >= nextBatteryMs) {
+    batteryPercent = M5Cardputer.Power.getBatteryLevel();
+    batteryMv = M5Cardputer.Power.getBatteryVoltage();
+    nextBatteryMs = now + 1000;
+  }
   if (radioReady && now >= readyAtMs) radio.poll(now, received);
   const afp::mobile::UiActions actions = ui.poll(now, sessionOpen, survey->pending());
   if (actions.start) startSession(now);
@@ -121,7 +129,7 @@ void loop() {
     if (logger.logEvent("marker", now, latestFix)) ui.notifyMarker(now);
   }
   if (sessionOpen && now >= nextTrackMs) {
-    logger.logTrack(latestFix, now);
+    logger.logTrack(latestFix, now, batteryMv, batteryPercent);
     nextTrackMs = now + 1000;  // Skip missed ticks; never burst stale positions.
   }
   survey->update(now, latestFix);
@@ -135,8 +143,8 @@ void loop() {
     // leave in legacy mode; compact responses do not require a final ACK.
     if (survey->stopped() && node->queued() == 0 && now >= txGuardUntilMs) {
       const bool wasHealthy = logger.healthy();
-      if (wasHealthy) logger.logEvent("session_end", now, latestFix);
-      const bool saved = logger.close(now);
+      const bool endLogged = wasHealthy && logger.logEvent("session_end", now, latestFix);
+      const bool saved = logger.close(now, endLogged);
       sessionOpen = false; stopping = false;
       message = wasHealthy && saved ? "SAVED / ENTER: NEW" : logger.error();
     }
@@ -147,10 +155,7 @@ void loop() {
   state.radioReady = radioReady;
   state.sdReady = logger.sdReady();
   state.recording = logger.recording();
-  if (now >= nextBatteryMs) {
-    batteryPercent = M5Cardputer.Power.getBatteryLevel();
-    nextBatteryMs = now + 1000;
-  }
+  state.batteryMv = batteryMv;
   state.batteryPercent = batteryPercent;
   state.intervalMs = afp::board::kIntervalMs;
   state.responseTimeoutMs = afp::board::kResponseTimeoutMs;

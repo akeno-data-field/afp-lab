@@ -34,7 +34,7 @@ void percentage(char* buffer, size_t size, const survey::Statistics& stats) {
 
 UiState::UiState()
     : running(false), stopping(false), radioReady(false), sdReady(false),
-      recording(false), batteryPercent(-1), intervalMs(10000),
+      recording(false), batteryMv(-1), batteryPercent(-1), intervalMs(10000),
       responseTimeoutMs(15000), message(0) {}
 
 CardputerUi::CardputerUi()
@@ -45,7 +45,7 @@ CardputerUi::CardputerUi()
       secondToneAtMs_(0), secondToneHz_(0) {}
 
 void CardputerUi::begin() {
-  M5Cardputer.Display.setRotation(1);
+  M5Cardputer.Display.setRotation(0); // Adv + M5GFX 0.3.x, field-confirmed orientation.
   M5Cardputer.Display.setBrightness(120);
   canvas_.setColorDepth(16);
   canvasReady_ = canvas_.createSprite(240, 135) != 0;
@@ -127,7 +127,8 @@ void CardputerUi::header(const survey::GnssFix& fix, const UiState& state) {
   canvas_.setTextColor(textColor, bg);
   canvas_.drawString("AFP SURVEY", 4, 4);
   canvas_.setTextColor(fix.locationValid ? up : amber, bg);
-  canvas_.drawString(fix.locationValid ? "GPS" : "GPS?", 81, 4);
+  canvas_.drawString(fix.locationValid ? (fix.utcSource == survey::UtcSource::Holdover ? "GPS~" : "GPS") :
+      (fix.utcSource == survey::UtcSource::Holdover ? "UTC~" : (fix.utcValid ? "UTC" : "GPS?")), 81, 4);
   canvas_.setTextColor(state.recording ? up : (state.sdReady ? muted : red), bg);
   canvas_.drawString(state.recording ? "REC" : (state.sdReady ? "SD" : "SD!"), 113, 4);
   canvas_.setTextColor(state.radioReady ? up : red, bg);
@@ -227,13 +228,20 @@ void CardputerUi::status(const survey::SurveyEngine& engine,
   snprintf(value, sizeof(value), "OK:%lu/%lu", static_cast<unsigned long>(stats.successes),
            static_cast<unsigned long>(stats.completedRadioAttempts()));
   canvas_.drawString(value, 5, 102);
-  if (fix.altitudeValid) snprintf(value, sizeof(value), "ALT:%.0fm", fix.altitudeM);
-  else snprintf(value, sizeof(value), "ALT:--");
+  char sat[10];
+  if (fix.satellitesValid) snprintf(sat,sizeof(sat),"S:%u",static_cast<unsigned>(fix.satellites));
+  else snprintf(sat,sizeof(sat),"S:--");
+  if (fix.altitudeValid) snprintf(value, sizeof(value), "%s ALT:%.0fm", sat, fix.altitudeM);
+  else snprintf(value, sizeof(value), "%s ALT:--", sat);
   canvas_.drawRightString(value, 235, 102);
-  snprintf(value, sizeof(value), "LOCAL ERR:%lu",
-           static_cast<unsigned long>(stats.txRejected + stats.txErrors));
+  if (state.batteryMv > 0) snprintf(value,sizeof(value),"BAT:%dmV",state.batteryMv);
+  else snprintf(value,sizeof(value),"BAT:--");
   canvas_.drawString(value, 5, 112);
-  if (engine.pending()) { canvas_.setTextColor(amber, bg); canvas_.drawRightString("WAIT", 235, 112); }
+  if (success && sample->fixedStatusValid) {
+    snprintf(value,sizeof(value),"FIX:%lus%s",static_cast<unsigned long>(sample->fixedUptimeS),sample->fixedKeepAlive?" K":"");
+    canvas_.drawRightString(value,235,112);
+  } else if (engine.pending()) { canvas_.setTextColor(amber, bg); canvas_.drawRightString("WAIT", 235, 112); }
+  else canvas_.drawRightString("FIX:--",235,112);
 }
 
 void CardputerUi::render(const survey::SurveyEngine& engine,

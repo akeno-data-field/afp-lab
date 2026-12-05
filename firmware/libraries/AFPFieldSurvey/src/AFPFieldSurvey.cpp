@@ -43,12 +43,14 @@ GnssFix::GnssFix()
       speedValid(false), satellitesValid(false), latitude(0), longitude(0),
       altitudeM(0), speedKmh(0), satellites(0), ageMs(UINT32_MAX), capturedMs(0) {
   memset(utc, 0, sizeof(utc));
+  utcSource = UtcSource::Unknown; utcSyncAgeMs = UINT32_MAX;
 }
 
 Sample::Sample()
     : sessionId(0), nodeId(0), peerId(0), seq(0), startedMs(0), completedMs(0),
       uplinkRssiValid(false), downlinkRssiValid(false), rttValid(false),
-      uplinkRssiDbm(0), downlinkRssiDbm(0), rttMs(0), pingAcked(false),
+      uplinkRssiDbm(0), downlinkRssiDbm(0), rttMs(0), fixedStatusValid(false), fixedBootId(0), fixedUptimeS(0),
+      fixedKeepAlive(false), pingAcked(false),
       txSubmitted(false), result(Result::TxError) {}
 
 Statistics::Statistics()
@@ -62,7 +64,7 @@ bool Statistics::successPercent(float& percent) const {
 }
 
 SurveyConfig::SurveyConfig()
-    : peerId(1), intervalMs(10000), responseTimeoutMs(15000), maxFixAgeMs(5000), compactAck(false) {}
+    : peerId(1), intervalMs(10000), responseTimeoutMs(15000), maxFixAgeMs(5000), compactAck(false), requestStatus(false) {}
 
 GnssFix agedFix(const GnssFix& fix, uint64_t nowMs, uint32_t maxAgeMs) {
   GnssFix out = fix;
@@ -72,11 +74,15 @@ GnssFix agedFix(const GnssFix& fix, uint64_t nowMs, uint32_t maxAgeMs) {
   out.capturedMs = nowMs;
   out.utc[sizeof(out.utc) - 1] = '\0';
   if (out.ageMs > maxAgeMs) {
-    out.locationValid = out.utcValid = out.altitudeValid = false;
+    out.locationValid = out.altitudeValid = false;
+    if (out.utcSource == UtcSource::Unknown) out.utcValid = false;
     out.speedValid = out.satellitesValid = false;
   }
   // A fresh UTC observation may remain valid without a position fix.
-  if (!out.utcValid) out.utc[0] = '\0';
+  if (elapsed > maxAgeMs) out.utcValid = false; // Do not reuse an old snapshot.
+  if (!out.utcValid) {
+    out.utc[0] = '\0'; out.utcSource = UtcSource::Unknown; out.utcSyncAgeMs = UINT32_MAX;
+  }
   return out;
 }
 
@@ -111,7 +117,7 @@ void SurveyEngine::beginMeasurement(uint64_t nowMs, const GnssFix& fix) {
   active_.startedMs = nowMs;
   active_.fix = agedFix(fix, nowMs, config_.maxFixAgeMs);
   active_.seq = node_.nextSequence();
-  uint8_t payload[kPingBytes] = {kAppId, kAppVersion, config_.compactAck ? kPingCompact : kPing};
+  uint8_t payload[kPingBytes] = {kAppId, kAppVersion, config_.compactAck ? (config_.requestStatus ? kPingStatus : kPingCompact) : kPing};
   write32(payload + 3, sessionId_);
   write32(payload + 7, active_.seq);
   pending_ = true;
@@ -157,15 +163,18 @@ void SurveyEngine::onData(const Packet& p, const RxMetadata& meta) {
 }
 
 void SurveyEngine::onAck(const Packet& p, const RxMetadata& meta) {
-  if (config_.compactAck && appPacket(p, kAckSurvey, kPongBytes, kAck) &&
-      p.seq == active_.seq) acceptResponse(p, meta);
+  if (config_.compactAck && p.seq == active_.seq &&
+      (config_.requestStatus ? appPacket(p, kAckStatus, kStatusAckBytes, kAck) :
+                               appPacket(p, kAckSurvey, kPongBytes, kAck))) acceptResponse(p, meta);
 }
 
 void SurveyEngine::acceptResponse(const Packet& p, const RxMetadata& meta) {
   if (!pending_ || !active_.txSubmitted || p.src != config_.peerId ||
-      p.payload[11] > 1 ||
-      read32(p.payload + 3) != sessionId_ || read32(p.payload + 7) != active_.seq)
+      read32(p.payload + 3) != sessionId_)
     return;
+  const bool status = p.payloadLength == kStatusAckBytes && p.payload[2] == kAckStatus;
+  if (status ? (p.payload[7] > 3 || p.seq != active_.seq) :
+      (p.payload[11] > 1 || read32(p.payload + 7) != active_.seq)) return;
   if (meta.receivedMs - active_.startedMs >= config_.responseTimeoutMs) {
     complete(Result::Timeout, meta.receivedMs);
     return;
@@ -173,12 +182,19 @@ void SurveyEngine::acceptResponse(const Packet& p, const RxMetadata& meta) {
   const uint16_t rawRssi = static_cast<uint16_t>(
       (static_cast<uint16_t>(p.payload[12]) << 8) | p.payload[13]);
   const int32_t signedRssi = rawRssi >= 0x8000 ? static_cast<int32_t>(rawRssi) - 65536 : rawRssi;
-  active_.uplinkRssiValid = p.payload[11] != 0;
-  active_.uplinkRssiDbm = static_cast<int16_t>(signedRssi);
+  active_.uplinkRssiValid = status ? (p.payload[7] & 1) != 0 : p.payload[11] != 0;
+  active_.uplinkRssiDbm = status ? static_cast<int16_t>(static_cast<int>(p.payload[8]) - 256) : static_cast<int16_t>(signedRssi);
   active_.downlinkRssiValid = meta.rssiValid;
   active_.downlinkRssiDbm = meta.rssiDbm;
   active_.rttMs = static_cast<uint32_t>(meta.receivedMs - active_.startedMs);
   active_.rttValid = true;
+  if (status) {
+    active_.fixedBootId = read32(p.payload + 9);
+    active_.fixedUptimeS = (static_cast<uint32_t>(p.payload[13]) << 16) |
+                           (static_cast<uint32_t>(p.payload[14]) << 8) | p.payload[15];
+    active_.fixedKeepAlive = (p.payload[7] & 2) != 0;
+    active_.fixedStatusValid = active_.fixedBootId != 0;
+  }
   complete(Result::Success, meta.receivedMs);
 }
 
@@ -214,15 +230,31 @@ Statistics SurveyEngine::recentStatistics(uint64_t nowMs, uint32_t windowMs) con
 }
 
 Responder::Responder(Node& node, uint16_t peerId, NodeListener* diagnostics)
-    : node_(node), peerId_(peerId), diagnostics_(diagnostics) {
+    : node_(node), peerId_(peerId), diagnostics_(diagnostics), bootId_(0), keepAlive_(false) {
   node_.setListener(this);
 }
 
 size_t Responder::ackPayload(const Packet& p, const RxMetadata& meta, uint8_t* out, size_t cap) {
-  if (p.src != peerId_ || !appPacket(p, kPingCompact, kPingBytes) ||
-      read32(p.payload + 7) != p.seq || cap < kPongBytes) return 0;
-  responsePayload(p, meta, kAckSurvey, out);
-  return kPongBytes;
+  if (p.src != peerId_) return 0;
+  if (appPacket(p, kPingCompact, kPingBytes) && cap >= kPongBytes &&
+      read32(p.payload + 7) == p.seq) {
+    responsePayload(p, meta, kAckSurvey, out);
+    return kPongBytes;
+  }
+  if (!appPacket(p, kPingStatus, kPingBytes) || cap < kStatusAckBytes ||
+      read32(p.payload + 7) != p.seq) return 0;
+  // New layout fits 29 AFP bytes plus 3-byte fixed-address prefix.
+  out[0] = kAppId; out[1] = kAppVersion; out[2] = kAckStatus;
+  memcpy(out + 3, p.payload + 3, 4); // session ID; sequence lives in AFP header
+  const bool validRssi = meta.rssiValid && meta.rssiDbm >= -256 && meta.rssiDbm <= -1;
+  out[7] = (validRssi ? 1 : 0) | (keepAlive_ ? 2 : 0);
+  out[8] = validRssi ? static_cast<uint8_t>(meta.rssiDbm + 256) : 0;
+  write32(out + 9, bootId_);
+  const uint64_t seconds = meta.receivedMs / 1000ULL;
+  const uint32_t uptime = seconds > 0xffffffULL ? 0xffffffU : static_cast<uint32_t>(seconds);
+  out[13] = static_cast<uint8_t>(uptime >> 16);
+  out[14] = static_cast<uint8_t>(uptime >> 8); out[15] = static_cast<uint8_t>(uptime);
+  return kStatusAckBytes;
 }
 
 void Responder::onData(const Packet& p, const RxMetadata& meta) {
@@ -237,6 +269,14 @@ void Responder::onData(const Packet& p, const RxMetadata& meta) {
 
 void Responder::onNodeEvent(const NodeEvent& event) {
   if (diagnostics_) diagnostics_->onNodeEvent(event);
+}
+
+const char* utcSourceName(UtcSource source) {
+  switch (source) {
+    case UtcSource::GnssAnchored: return "gnss_anchored";
+    case UtcSource::Holdover: return "holdover";
+    default: return "unknown";
+  }
 }
 
 const char* resultName(Result result) {
