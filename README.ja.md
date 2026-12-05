@@ -14,10 +14,10 @@ AFP Labは、明野データ実験フィールドの技術研究を担うリポ�
 
 ## 3つの研究領域
 
-| 研究 | 問い | v0.7の到達点 |
+| 研究 | 問い | 現在の対象 |
 | --- | --- | --- |
-| Protocol Research | どう通信すればよいか | AFPの仮想通信、マルチホップ、ACK、衝突・キュー実験 |
-| Radio Field Research | どこに設置すればよいか | 地形を考慮した点対点予測、面的な到達マップ |
+| Protocol Research | どう通信すればよいか | AFPの仮想通信、マルチホップ、ACK・衝突・キュー実験と2ノード用ファームウェア試作 |
+| Radio Field Research | どこに設置すればよいか | 地形を考慮した点対点予測、面的な到達マップ、実機検証前のField Surveyファームウェア |
 | Field Engineering | どう設置し維持すればよいか | 筐体・電源の設計資料（[固定局の寸法試作CAD](hardware/field-node/README.md)・[移動局CAD](hardware/mobile-node/README.md)）、フィールド検証前 |
 
 ![人工地形を用いた到達マップ](docs/images/coverage-synthetic.png)
@@ -39,12 +39,12 @@ AFP Labは、明野データ実験フィールドの技術研究を担うリポ�
 
 ## 初期アプリケーション / Initial Applications
 
-以下は初期の実現目標であり、v0.7の実装済み機能ではありません。
+以下はフィールド研究の目標です。Radio Field Surveyはファームウェアv0.1の試作を実装しましたが、実機による測定は未検証です。他のアプリケーションは研究計画の段階です。
 
 | アプリケーション | 初期実現目標 |
 | --- | --- |
 | Microclimate Observation | 地点ごとの気温と推定日照時間の比較 |
-| Radio Field Survey | GNSSの位置・時刻と通信結果・通信品質を関連付けた実測 |
+| Radio Field Survey | GNSSの位置・時刻とPING/PONGの結果・取得可能なRSSIを関連付ける。ファームウェア試作を実装、実測検証前 |
 | Mobile Messaging | 移動局同士の文字・定型文通信と、必要に応じた固定局による中継 |
 | Position Sharing | 同意した参加者間での時刻付き位置情報の交換 |
 | Voice Messaging | 短い録音音声の低ビットレート・非同期転送の実験 |
@@ -53,11 +53,17 @@ AFP Labは、明野データ実験フィールドの技術研究を担うリポ�
 
 ## Radio Agnostic — 特定の無線機に依存しない設計
 
-既存のRadioInterfaceとcapabilities()を起点に、実機による検証結果に応じて共通インターフェースを発展させます。初期の対象はE220-JP（UART）とCardputer-Adv用Cap LoRa-1262のSX1262（SPI）です。AFPが共通でも電波上の互換性が保証されるわけではありません。異種無線間の中継には両方式に対応する装置が必要になる場合があります。既存の仮想実験を維持しながら実機へ展開します。[実機実装の研究計画](docs/physical-implementation.md)を参照してください。
+既存のRadioInterfaceとcapabilities()を起点に、実機による検証結果に応じて共通インターフェースを発展させます。E220-JP（UART）アダプターは試作を実装し、Cardputer-Adv用Cap LoRa-1262のSX1262（SPI）は今後の無線実験候補としています。AFPが共通でも電波上の互換性が保証されるわけではありません。異種無線間の中継には両方式に対応する装置が必要になる場合があります。既存の仮想実験を維持しながら実機へ展開します。[実機実装の研究計画](docs/physical-implementation.md)を参照してください。
+
+## Field Surveyファームウェア v0.1
+
+[`firmware/`](firmware/README.md)に、ATOM Lite＋E220-JPの固定応答局と、Cardputer-Adv＋E220-JPの移動測定局による2ノードの直接通信実験を実装しています。移動局はCap LoRa-1262をGNSS取得に使用し、Graph／Status表示、microSDへの測定結果・独立したGNSS軌跡・イベントの保存、通信状態の変化の音声通知を行います。両局は容量を制限した共通C++ AFPコアと既存のversion-1ヘッダーを使用します。測定ペイロードと観測できる事象の定義は[ファームウェアの通信仕様](firmware/PROTOCOL.md)を参照してください。
+
+固定局・移動局のESP32向けクロスコンパイルと、テスト用入出力によるコア・UARTアダプター・移動局サービスの自動テストを行っています。**このファームウェアによる実際のRF通信、GNSS受信、microSDへの書き込み、内蔵電池駆動、屋外運用は未検証**です。今回の2ノード試作には、将来の4ノード観測・中継構成は含まれません。書き込み手順は[導入ガイド](firmware/README.md)、確認済みの範囲は[検証記録](docs/validation.md)にまとめています。
 
 ## すぐ試す
 
-Python 3.10以上とブラウザがあれば動きます。追加Pythonパッケージや無線機は不要です。Windowsでは `python`、macOS/Linuxでは環境に応じて `python3` を使用してください。リポジトリのルートで実行します。
+v0.7のシミュレーションはPython 3.10以上とブラウザがあれば動きます。追加Pythonパッケージや無線機は不要です。Windowsでは `python`、macOS/Linuxでは環境に応じて `python3` を使用してください。リポジトリのルートで実行します。
 
 ```sh
 python -m unittest -v
@@ -79,7 +85,7 @@ python -m afp_lab.planner --open
 - 75件の自動テスト、8シナリオ。2026年12月2日にWindowsで全75件のテストが成功（4.261秒）。従来版ではWindowsで実GSI地形の1,961格子計算、Linuxで全74件のテストを確認。今回の15km対応では明野側と中山側からの2回の計算に成功したとの運用者報告があります。
 - AFPの通信ロジックをRadio Interface、端末時計、Local Recorderから分離。仮想無線場だけが持つ真値を端末に渡しません。
 - 地形予測は単一ナイフエッジ・固定追加損失・受信感度閾値による近似で、実測校正前です。緑の領域も安定通信を保証しません。
-- 実機用AFPファームウェア、E220実ドライバー、再送・動的経路・暗号化・認証・時刻同期は未実装です。災害時通信は将来の応用研究であり、安全を保証する通信設備ではありません。
+- 実機用AFPファームウェアとE220 UARTアダプターは試作を実装しました。再送・動的経路・暗号化・認証・時刻同期・法規制を判定する機能は未実装です。Pythonの仮想通信とは異なり、ファームウェアは設定済みのE220を接続すると送信します。災害時通信は将来の応用研究であり、安全を保証する通信設備ではありません。
 
 ## リポジトリ構成
 
@@ -94,6 +100,7 @@ afp-lab/
   examples/             初期プロトタイプの記録例
   docs/                 設計・進化の歴史・技術調査・原資料
   hardware/             固定局・移動局の機構設計資料とCAD
+  firmware/             Arduinoスケッチ、共通C++ライブラリ、ネイティブテスト
   .github/              CI・Issueテンプレート
 ```
 
@@ -106,6 +113,7 @@ afp-lab/
 - [通信プロトコルの研究計画（日英）](docs/protocol-research.md) — 四つの研究目標、時刻・送信制御から始める実験計画、参考RFC
 - [アプリケーション層の研究方針（日英）](docs/application-research.md) — 観測、メッセージ、位置、音声
 - [実機実装の研究計画（日英）](docs/physical-implementation.md) — 固定局・移動局、無線機非依存性、実機検証
+- [Field Surveyファームウェア](firmware/README.md) / [通信仕様](firmware/PROTOCOL.md) — 2ノード試作の導入・ビルド・操作・測定値の意味
 - [E220のソース調査・実験課題（日英）](docs/e220-research.md) — メーカーの実装、内蔵ファームウェア、仮想モデルを区別
 - [Field Engineering（日英）](docs/field-engineering.md) — 筐体、アンテナ、電源、センサー、施工と保守（[移動局CAD](hardware/mobile-node/README.md)を含む）
 - [検証結果](docs/validation.md) / [各版の原資料](docs/history/README.md)

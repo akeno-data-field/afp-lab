@@ -1,6 +1,6 @@
-# Architecture and contracts (v0.7)
+# Architecture and contracts
 
-The actual Python and HTML implementations are the authoritative reference for this baseline. These diagrams describe logical boundaries rather than deployed hardware.
+The Python and HTML implementations are the authoritative reference for the v0.7 simulation baseline. `firmware/` additionally implements a two-node Field Survey v0.1 prototype. Source code and its tests define each implementation; logical diagrams do not establish deployed hardware or measured performance.
 
 ```mermaid
 flowchart TD
@@ -44,6 +44,7 @@ The public repository groups Python modules under `afp_lab/`, browser templates 
 | `afp_lab/coverage.py` | Grid planning, bounds, deterministic point predictions and inspection |
 | `afp_lab/planner.py`, `afp_lab/web/planner.html` | Loopback HTTP service and map/coverage editor |
 | `afp_lab/web/observatory.html` | Self-contained experiment report visualization |
+| `firmware/` | Portable C++ AFP core, direct Field Survey, E220 UART adapter and board/UI/logging integration; see the [firmware guide](../firmware/README.md) |
 
 ## AFP wire format (experimental version 1)
 
@@ -89,6 +90,10 @@ It does not model buildings, trees, weather, multipath, capture, radio noise or 
 
 Coverage v0.7 validates a one-node or multi-node field, generates grid centers within a circle, invokes the same path model, and stores `afp-coverage-v1` results. The base center is unknown (zero separation). Off-grid cells are null, missing elevation is unknown, and corrupt tiles/network failures stop the run. Profiles are regenerated from saved inputs with cache-only DEM reads and compared against saved predictions and tile hashes. Each cell is a point estimate, not a promise over its entire area. Limits after the 2026-12-02 wide-area update: 15 km radius, 50–500 m spacing, 10,000 cells and 4 million profile samples. Physical sources remain within ±15 km per axis of the field origin; virtual coverage receivers may extend beyond that boundary, up to ±30 km per axis. The shared projection and path model are unchanged. The UI offers a subset of valid ranges. Pairwise experiments require 2–20 nodes.
 
-## Physical portability
+## Field Survey firmware v0.1
 
-A possible physical adapter would run the same wire format and node semantics on an MCU, with a real RadioInterface, local clock and recorder. This is a design goal, not an existing firmware implementation. Compare binary test vectors, host-visible events and explicit capability declarations before trusting cross-platform equivalence. E220, direct SPI radios, and existing protocols may be studied using the same field conditions without pretending they have identical APIs.
+The C++ `AFPCore` preserves the version-1 header and DATA/ACK behavior for a direct two-node experiment. Its send queue, pending ACKs and duplicate window have fixed capacities and expiry; it does not port the simulator's relay behavior. Python/C++ wire vectors verify byte compatibility within the firmware's supported frame limit. The final AFP destination remains separate from the physical link destination, which defaults to broadcast. Queue admission, UART submission, an AFP ACK and a valid application response are separate observations.
+
+`AFPFieldSurvey` provides the mobile measurement engine and fixed responder; `AFPRadioE220` handles bounded UART parsing, optional packet RSSI and paced writes. `AFPBoard` supplies board pins, the monotonic clock and a saved readback profile. `AFPCardputer` handles GNSS, microSD, display, keyboard and sound independently of the protocol core. PING/PONG correlation, scheduling, record semantics and the E220 frame budget are specified in [the firmware protocol contract](../firmware/PROTOCOL.md); setup and build instructions belong in [the firmware guide](../firmware/README.md).
+
+The firmware's CSV/JSON session records are separate from the simulator's schema-1 JSONL streams; automatic import into the existing Collector/Observatory is not implemented. Cross-compilation and native tests exercise software behavior only. Real E220 timing, simultaneous peripheral operation and field performance still require physical verification. SX1262 transmission, multi-hop firmware and dual-radio bridging remain planned research, not equivalent capabilities hidden behind the interface.

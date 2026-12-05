@@ -10,8 +10,8 @@ AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying
 
 | Area | Question | Current scope |
 | --- | --- | --- |
-| Protocol Research | How can we deliver observations and messages efficiently and reliably? | Experimental AFP packet format, multi-hop simulation, ACK, collision and queue experiments |
-| Radio Field Research | Where should devices be placed? | Terrain-based point-to-point prediction and single-source coverage map using GSI elevation data |
+| Protocol Research | How can we deliver observations and messages efficiently and reliably? | Experimental AFP packet format, multi-hop simulation, ACK/collision/queue experiments and a two-node firmware prototype |
+| Radio Field Research | Where should devices be placed? | Terrain-based prediction and GSI coverage maps; Field Survey firmware prepared for bench validation |
 | Field Engineering | How can we install and maintain equipment? | Enclosure and power design records, including [fixed node fit-test CAD](hardware/field-node/README.md) and [mobile node CAD](hardware/mobile-node/README.md); field validation pending |
 
 ## Parent project: Akeno Data Experimental Field
@@ -35,12 +35,12 @@ These are research objectives, not implemented AFP features or a guarantee that 
 
 ## Initial applications
 
-These are planned field experiments, not features already delivered by v0.7.
+These are field research objectives. Radio Field Survey now has a firmware v0.1 prototype; its physical measurements remain unverified. The other applications remain planned.
 
 | Application | Initial objective |
 | --- | --- |
 | Microclimate Observation | Compare air temperature and estimate sunshine duration at different sites. |
-| Radio Field Survey | Associate GNSS position and time with measured radio delivery and link quality. |
+| Radio Field Survey | Associate GNSS position/time with PING/PONG results and optional RSSI; firmware prototype implemented, field validation pending. |
 | Mobile Messaging | Exchange text and preset messages directly between mobile nodes, and via fixed relays where useful. |
 | Position Sharing | Exchange timestamped positions between consenting participants. |
 | Voice Messaging | Evaluate asynchronous transfer of short, low-bitrate recorded speech. |
@@ -49,9 +49,9 @@ Fixed nodes continue to support observation, relay and collection. Direct mobile
 
 ## Radio-agnostic design
 
-AFP should not depend on a particular radio module. Extend the existing RadioInterface and its capability declarations as evidence from physical adapters warrants. Initial candidates are the E220-JP UART radio and the SX1262 SPI radio in the Cardputer-Adv Cap LoRa-1262. Shared AFP semantics do not imply over-the-air interoperability: direct links require compatible radio settings and framing, and bridging may require both radio types. Preserve the existing simulation baseline. See the [physical implementation plan](docs/physical-implementation.md).
+AFP should not depend on a particular radio module. Extend the existing RadioInterface and its capability declarations as evidence from physical adapters warrants. The E220-JP UART adapter is implemented as a prototype; the SX1262 SPI radio in the Cardputer-Adv Cap LoRa-1262 remains a candidate for later radio experiments. Shared AFP semantics do not imply over-the-air interoperability: direct links require compatible radio settings and framing, and bridging may require both radio types. Preserve the existing simulation baseline. See the [physical implementation plan](docs/physical-implementation.md).
 
-## Current baseline: v0.7 (with wide-area coverage update)
+## Simulation baseline: v0.7 (with wide-area coverage update)
 
 ![Coverage Map with synthetic terrain and background, not a real field measurement](docs/images/coverage-synthetic.png)
 
@@ -62,7 +62,13 @@ AFP should not depend on a particular radio module. Extend the existing RadioInt
 - E220-inspired virtual UART radio, independent node clocks, local/field JSONL streams, offline collection and a browser-based Network Observatory.
 - GSI DEM acquisition/cache with tile hashes, frozen link profiles, configurable region, placement editor and single-base coverage overlay. A real GSI-backed 1,961-cell calculation completed on Windows; the project operator subsequently completed two 15 km radius coverage maps.
 
-**Research software, not production firmware.** No physical AFP radio driver or MCU firmware is included. AFP does not implement authenticated encryption, automatic retries, dynamic routes, time synchronization, or a regulatory compliance engine. Predictions are not calibrated; do not rely on this software for emergency communications or safety-critical decisions. No radio transmission is performed by the included code.
+**Research software with an experimental firmware prototype.** AFP does not implement authenticated encryption, automatic retries, dynamic routes, time synchronization, or a regulatory compliance engine. Predictions are not calibrated; do not rely on this software for emergency communications or safety-critical decisions. The Python tools simulate radio traffic; the firmware can transmit through a connected, configured E220.
+
+## Field Survey firmware v0.1
+
+[`firmware/`](firmware/README.md) implements a direct two-node experiment: an ATOM Lite + E220-JP responder and a Cardputer-Adv + E220-JP survey terminal. The terminal uses the Cap LoRa-1262 for GNSS only, switches between Graph/Status views, records measurements, a separate GNSS track and events to microSD, and reports link changes with sound. Both devices share a bounded C++ AFP core and the existing version-1 wire header. The [firmware protocol contract](firmware/PROTOCOL.md) defines the survey payload and observed-event semantics.
+
+The fixed and mobile sketches cross-compile for their ESP32 targets, and native tests exercise the core, UART adapter and mobile services using test doubles. Actual RF exchanges, GNSS reception, microSD operation, battery power and outdoor use have **not** been verified with this firmware. This two-node prototype does not implement the broader four-node observation/relay plan. See [validation evidence](docs/validation.md) and the [firmware setup guide](firmware/README.md) before uploading.
 
 ## Quick start
 
@@ -102,6 +108,7 @@ afp-lab/
   examples/             Example trace from the first prototype
   docs/                 Architecture, design evolution, history, research
   hardware/             Fixed and mobile node design records and CAD
+  firmware/             Arduino sketches, shared C++ libraries and native tests
   .github/              CI and issue template
 ```
 
@@ -116,6 +123,7 @@ Run the tools from the repository root using `python -m afp_lab.lab`, `python -m
 | [Application research](docs/application-research.md) | Planned observation, messaging, position and voice experiments |
 | [Physical implementation](docs/physical-implementation.md) | Candidate fixed/mobile nodes, radio portability and bench validation |
 | [Architecture and contracts](docs/architecture.md) | Packet layout, radio abstraction, experiment recording, terrain and coverage |
+| [Field Survey firmware](firmware/README.md) / [Protocol contract](firmware/PROTOCOL.md) | Two-node setup, builds, operation and measurement semantics |
 | [E220 investigation / research questions](docs/e220-research.md) | Source-review observations and bench-test proposals, not confirmed hardware bugs |
 | [Field Engineering](docs/field-engineering.md) | Research agenda and equipment design records, including [mobile node CAD](hardware/mobile-node/README.md) |
 | [Validation](docs/validation.md) | Test evidence, repeatable baselines and explicit limitations |
