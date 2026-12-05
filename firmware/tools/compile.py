@@ -10,6 +10,7 @@ CARDPUTER = "esp32:esp32:m5stack_cardputer:FlashSize=8M,PartitionScheme=default_
 TARGETS = {
     "fixed": (ATOM, "fixed_node"),
     "atom-survey": (ATOM, "examples/AtomLoopbackTest"),
+    "atom-survey-lite": (ATOM, "examples/AtomSurveyLite"),
     "config-atom": (ATOM, "examples/E220ReadConfig"),
     "mobile": (CARDPUTER, "mobile_node"),
     "config-cardputer": (CARDPUTER, "examples/E220ReadConfig"),

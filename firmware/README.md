@@ -2,7 +2,7 @@
 
 固定局（ATOM Lite）と移動局（Cardputer-Adv）で、E220の往復通信とGNSS軌跡を記録する最初の実機向け実装です。ファームウェアの版は `field-survey-0.1.0` です。
 
-**現在の状態：ホスト上の自動テストと、対象ESP32向けの全5ターゲットのコンパイルに成功。実機への書き込み・無線通信・GNSS受信・microSD記録・電池駆動は、これから確認します。** ソフトウェアの検証内容と限界は [validation](../docs/validation.md)、通信・データの正確な意味は [PROTOCOL.md](PROTOCOL.md) にまとめています。
+**現在の状態：v0.1.0の5ターゲットのコンパイルとホストテストに成功。2026-12-05、ATOM Lite 2局間の無線通信、Survey Liteの記録・再起動後の復元、TailBat駆動での屋外測定を確認。Cardputer実機のGNSS・microSD・電池駆動は未確認。** 詳細は [First Field Walk 001](../docs/experiments/2026-12-05-first-field-walk.md)。 ソフトウェアの検証内容と限界は [validation](../docs/validation.md)、通信・データの正確な意味は [PROTOCOL.md](PROTOCOL.md) にまとめています。
 
 ## 構成
 
@@ -11,6 +11,7 @@
 | 固定局・AFP ID 1 | ATOM Lite + TailBat + Unit LoRaE220-920 JP | [fixed_node](fixed_node/fixed_node.ino) |
 | 移動局・AFP ID 2 | Cardputer-Adv + Cap LoRa-1262のGNSS + 外付けE220 JP + microSD | [mobile_node](mobile_node/mobile_node.ino) |
 | 初回設定の読み取り | 上記の各ホストと、それぞれに接続するE220 | [E220ReadConfig](examples/E220ReadConfig/E220ReadConfig.ino) |
+| 小型移動測定器（AFP ID 2） | ATOM Lite + TailBat + E220 JP | [AtomSurveyLite](examples/AtomSurveyLite/AtomSurveyLite.ino) |
 | Cardputer到着前の2局試験 | 2台目のATOM Lite + E220（移動局役） | [AtomLoopbackTest](examples/AtomLoopbackTest/AtomLoopbackTest.ino) |
 
 CapのSX1262は使用しません。GNSSはUART、E220はGroveの別UART、microSDはSPIを使います。SX1262のCSをHIGHにしてからSDを初期化します。初代Cardputerを対象としたピン配置ではありません。
@@ -37,12 +38,13 @@ arduino-cli lib install --no-deps M5GFX@0.3.1 M5Unified@0.3.1 M5Cardputer@1.1.1 
 python firmware/tools/compile.py
 ```
 
-`compile.py` はリポジトリ内の共通ライブラリを自動的に指定します。Arduinoのユーザーライブラリへコピーする必要はありません。全5ターゲットを `firmware/build/` にビルドします。機材への書き込みは行いません。
+`compile.py` はリポジトリ内の共通ライブラリを自動的に指定します。Arduinoのユーザーライブラリへコピーする必要はありません。全6ターゲットを `firmware/build/` にビルドします。機材への書き込みは行いません。
 
 | ターゲット名 | 用途 | ボード |
 | --- | --- | --- |
 | `fixed` | 固定局 | `esp32:esp32:m5stack_atom` |
 | `atom-survey` | ATOMを使う移動局役の試験 | 同上 |
+| `atom-survey-lite` | ATOMのボタン・内蔵フラッシュ記録 | 同上 |
 | `config-atom` | ATOM上でのE220設定読み取り | 同上 |
 | `mobile` | Cardputer移動局 | `esp32:esp32:m5stack_cardputer`、Flash 8 MB、`default_8MB`、PSRAM無効 |
 | `config-cardputer` | Cardputer上でのE220設定読み取り | 同上 |
@@ -50,6 +52,10 @@ python firmware/tools/compile.py
 個別にビルドする例：`python firmware/tools/compile.py fixed mobile`。独自のCLI設定は `--cli` と `--config-file` で指定できます。
 
 Arduino IDEを使う場合は、上記バージョンのボード・外部ライブラリを用意し、`firmware/libraries/` 内の5個のライブラリディレクトリをスケッチブックの `libraries/` へコピーして、対象の `.ino` を開きます。Cardputer側は上記の8 MBパーティション、USB CDC On Boot有効、Erase All Flash無効にします。
+
+## Survey Lite（予備移動局）
+
+ATOM Lite の正面ボタンで測定開始・停止。青 = 待機・保存済み、緑 = 測定、黄 = 停止処理中、紫 = 上限、赤 = エラー。LittleFS の `/survey-lite.csv` に追記し、全セッション合計256件で自動停止する。USBシリアル 115200 bps の `D` でCSV出力、`?` で状態、`R` / `S` で開始 / 停止、停止中の大文字 `C` で消去。マウント失敗時のみ大文字 `F` で明示的に初期化（既存データを消去し得る）。初期化は自動で行わない。GPSがないので測定開始時刻は別途記録する。電源再投入後の読み出しは実機確認済みだが、突然の電源断や満杯での停止は実機未確認。CardputerとSurvey Liteを同じAFP ID 2で同時送信しない。
 
 ## 2. 動作確認済みのE220設定を読み取る
 
