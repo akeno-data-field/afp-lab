@@ -12,7 +12,10 @@ from .coverage import plan as coverage_plan, compute as compute_coverage, inspec
 from .providers import MAP_PROVIDERS, DEM_PROVIDERS, provider_ids, create_dem
 
 from .paths import ROOT, WEB_ROOT
+from .observation_api import handle as handle_observation
+OBS_ROUTES = ('/api/observation/preview','/api/observation/import','/api/observation/profile','/api/observation/compare','/api/observation/list','/api/observation/open')
 LIMIT = 256_000
+OBS_LIMIT = 12_000_000
 
 def read_template():
     return load_field()
@@ -100,6 +103,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():return self._json(403,{'error':'Invalid host'})
         p=urlsplit(self.path).path
         if p=='/': return self._send(200,(WEB_ROOT/'planner.html').read_bytes(),'text/html; charset=utf-8')
+        if p=='/observation.js': return self._send(200,(WEB_ROOT/'observation.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/api/config':return self._json(200,{'config':self.server.config,'token':self.server.token,'offline':self.server.offline,'map_providers':MAP_PROVIDERS,'dem_providers':DEM_PROVIDERS})
         if re.fullmatch(r'/runs/[0-9TZ_-]+[a-f0-9]{8}/index\.html',p):
             f=self.server.output/p.split('/')[2]/'index.html'
@@ -109,13 +113,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or self.headers.get('Origin')!=self.server.origin or self.headers.get('X-AFP-Token')!=self.server.token:
             return self._json(403,{'error':'Local same-origin request required'})
         route=urlsplit(self.path).path
-        if route not in ('/api/run','/api/coverage','/api/coverage/profile'):return self._json(404,{'error':'Not found'})
+        if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES):return self._json(404,{'error':'Not found'})
         if self.headers.get_content_type()!='application/json':return self._json(415,{'error':'JSON required'})
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 1<=n<=LIMIT:raise ValueError('Invalid request length')
+            if not 1<=n<=(OBS_LIMIT if route in ('/api/observation/preview','/api/observation/import') else LIMIT):raise ValueError('Invalid request length')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Expected JSON object')
+            if route in OBS_ROUTES:
+                if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
+                try:return self._json(200,handle_observation(self.server,route,req))
+                finally:self.server.run_lock.release()
             if route=='/api/run':
                 raw=req['config'];check_config(raw)
             elif route=='/api/coverage':
@@ -158,7 +166,7 @@ def main():
     a=p.parse_args()
     try:
         with PlannerServer(('127.0.0.1',a.port),a.cache,a.out,a.offline,config=load_field(a.config)) as s:
-            print('AFP Map Planner v0.7:',s.origin,flush=True);print('Ctrl+C to stop. DEM cache:',s.cache.resolve(),flush=True)
+            print('AFP Map Planner v0.8 preview:',s.origin,flush=True);print('Ctrl+C to stop. DEM cache:',s.cache.resolve(),flush=True)
             if a.open:webbrowser.open(s.origin)
             try:s.serve_forever()
             except KeyboardInterrupt:pass

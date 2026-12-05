@@ -49,10 +49,16 @@ def plan(raw,request):
     for dx,dy in [(-radius,-radius),(radius,radius)]:
         lat,lon=latlon(x+dx,y+dy,lat0,lon0)
         number(lat,'coverage latitude',-80,80);number(lon,'coverage longitude',-179,179)
-    return dict(model=MODEL,origin_lat=lat0,origin_lon=lon0,settings=settings,profile_step_m=step,
+    p=dict(model=MODEL,origin_lat=lat0,origin_lon=lon0,settings=settings,profile_step_m=step,
                 source=dict(id=ident,label=str(node.get('label',f'N{ident}')),lat=node['lat'],lon=node['lon'],x=x,y=y,antenna_m=number(node.get('antenna_m',2),'antenna_m',.1,100)),
                 radius_m=radius,spacing_m=spacing,receiver_antenna_m=height,stable_margin_db=stable,
                 size=size,center_index=n,cell_count=count,profile_sample_count=samples)
+    if 'directional_power' in request:
+        tx=request['directional_power']
+        if not isinstance(tx,dict) or set(tx)!={'up','down'}:raise ValueError('Invalid directional TX settings')
+        p['directional_power']={d:None if tx[d] is None else number(tx[d],d+' TX dBm',-20,13) for d in ('up','down')}
+        if p['directional_power']['down']!=node.get('tx_dbm'):raise ValueError('Downlink TX differs from source node setting')
+    return p
 
 
 def endpoint(p,row,col):
@@ -75,6 +81,18 @@ def missing_data(exc):
     return str(exc).startswith(('No GSI elevation data at ','Offline cache missing '))
 
 
+def cell_values(p,v):
+    cell={k:v[k] for k in ('rssi_dbm','margin_db','los','fresnel60','reachable','diffraction_db','distance_m')}
+    if 'directional_power' in p:
+        loss=round(p['settings']['tx_dbm']-v['rssi_dbm'],3)
+        cell.update(predicted_link_loss_db=loss,fspl_db=v['fspl_db'],predicted_excess_loss_db=round(loss-v['fspl_db'],3))
+        for d,tx in p['directional_power'].items():
+            rx=round(tx-loss,3) if tx is not None else None
+            cell[d+'_rssi_dbm']=rx
+            cell[d+'_margin_db']=round(rx-p['settings']['sensitivity_dbm'],3) if rx is not None else None
+    return cell
+
+
 def compute(raw,request,dem,source_kind='gsi_dem',progress=None):
     p=plan(raw,request)
     if source_kind not in ('gsi_dem','synthetic_test'):raise ValueError('Invalid terrain source')
@@ -94,14 +112,20 @@ def compute(raw,request,dem,source_kind='gsi_dem',progress=None):
                     if not missing_data(e):raise
                     cells.append({'unknown':'dem_unavailable'});unknown+=1
                 else:
-                    cells.append({k:v[k] for k in ('rssi_dbm','margin_db','los','fresnel60','reachable','diffraction_db','distance_m')});known+=1
+                    cells.append(cell_values(p,v));known+=1
                     reachable+=v['reachable'];stable+=v['margin_db']>=p['stable_margin_db']
             done+=1
             if progress and (done%250==0 or done==p['cell_count']):progress(done,p['cell_count'])
         rows.append(cells)
-    return dict(schema='afp-coverage-v1',source_kind=source_kind,plan=p,cells=rows,
+    result=dict(schema='afp-coverage-v1',source_kind=source_kind,plan=p,cells=rows,
                 summary=dict(known=known,unknown=unknown,reachable=reachable,stable=stable),
                 tiles=dict(getattr(dem,'provenance',{})),attribution='国土地理院 標高タイルを加工' if source_kind=='gsi_dem' else 'SYNTHETIC TEST DATA / NOT GSI')
+    if 'directional_power' in p:
+        result['directional_summary']={}
+        for d in ('up','down'):
+            m=[c[d+'_margin_db'] for row in rows for c in row if c and not c.get('unknown') and c.get(d+'_margin_db') is not None]
+            result['directional_summary'][d]={'known':len(m),'reachable':sum(v>=0 for v in m),'stable':sum(v>=p['stable_margin_db'] for v in m)}
+    return result
 
 
 def inspect_cell(result,row,col,dem):
@@ -111,7 +135,7 @@ def inspect_cell(result,row,col,dem):
     if 'unknown' in cell:raise ValueError('No predicted link for this cell: '+cell['unknown'])
     v=link(p,b,dem)
     # Do not present a new profile as belonging to a frozen coverage map if inputs changed.
-    if any(v[k]!=value for k,value in cell.items()):raise ValueError('Link differs from saved coverage; recalculate map')
+    if cell_values(p,v)!=cell:raise ValueError('Link differs from saved coverage; recalculate map')
     if result['source_kind']=='gsi_dem':
         tiles=getattr(dem,'provenance',{})
         if not tiles or any(result['tiles'].get(k)!=value for k,value in tiles.items()):
