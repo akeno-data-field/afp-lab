@@ -1,8 +1,8 @@
 # AFP Field Survey firmware
 
-固定局（ATOM Lite）と移動局（Cardputer-Adv）で、E220の往復通信とGNSS軌跡を記録する最初の実機向け実装です。ファームウェアの版は `field-survey-0.2.0-experimental` です。既定は2パケットのCompact ACK方式で、固定局は旧4パケット方式にも応答します。
+固定局（ATOM Lite）と移動局（Cardputer-Adv）で、E220の往復通信とGNSS軌跡を記録する最初の実機向け実装です。ファームウェアの版は `field-survey-0.3.0-experimental` です。既定は2パケット方式（CardputerはCompact Status、Survey Liteは従来のCompact ACK）で、固定局は旧4パケット方式にも応答します。
 
-**現在の状態：v0.1.0の5ターゲットのコンパイルとホストテストに成功。2026-12-05、ATOM Lite 2局間の無線通信、Survey Liteの記録・再起動後の復元、TailBat駆動での屋外測定を確認。Cardputer実機のGNSS・microSD・電池駆動は未確認。v0.2の共通C++・E220模擬UARTテストは成功、ESP32実コンパイルと無線実験は未実施。** 詳細は [First Field Walk 001](../docs/experiments/2026-12-05-first-field-walk.md)。 ソフトウェアの検証内容と限界は [validation](../docs/validation.md)、通信・データの正確な意味は [PROTOCOL.md](PROTOCOL.md) にまとめています。
+**現在の状態：v0.2は2026-12-05にATOM Lite間のCompact ACK（屋外19/19成功、平均RTT 1.166秒）、Cardputerの無線通信・GNSS・microSD記録を確認。v0.3は起動状態応答・UTC維持・電源記録・LED負荷維持の実験版。ネイティブC++と模擬UART・SD・UIの確認済み、ESP32ビルドと実機検証は未実施。** 詳細は [First Field Walk 001](../docs/experiments/2026-12-05-first-field-walk.md)。 ソフトウェアの検証内容と限界は [validation](../docs/validation.md)、通信・データの正確な意味は [PROTOCOL.md](PROTOCOL.md) にまとめています。
 
 ## 構成
 
@@ -27,7 +27,7 @@ CapのSX1262は使用しません。GNSSはUART、E220はGroveの別UART、micro
 
 ## 1. ビルド環境
 
-v0.1.0の5ターゲットは以下の組み合わせでコンパイルを確認しています。新しいv0.2およびSurvey Liteの全6ターゲットについては、同じ環境でVerifyしてください。Pythonと [Arduino CLI 1.6.0](https://github.com/arduino/arduino-cli/releases/tag/v1.6.0) を用意し、リポジトリのルートで実行します。既存のArduino CLI設定がある場合、`config init` は不要です。
+v0.1.0の5ターゲットは以下の組み合わせでコンパイルを確認しています。新しいv0.3およびSurvey Liteの全6ターゲットについては、同じ環境でVerifyしてください。Pythonと [Arduino CLI 1.6.0](https://github.com/arduino/arduino-cli/releases/tag/v1.6.0) を用意し、リポジトリのルートで実行します。既存のArduino CLI設定がある場合、`config init` は不要です。
 
 ```sh
 arduino-cli config init
@@ -59,7 +59,16 @@ ATOM Lite の正面ボタンで測定開始・停止。青 = 待機・保存済�
 
 ## 1a. Compact ACK方式と比較試験
 
-`AFPBoard.h` の `kCompactSurvey` を `true`（既定）にすると、移動局は `PING_COMPACT` を送信し、固定局のRSSIを含むAFP ACKだけで測定する。`false` なら従来のPING/ACK/PONG/ACK。固定局は要求タイプに応じて両方式を扱い、設定は不要。先に固定局だけを新しい `fixed_node` に更新し、旧Survey Liteで通信確認してから、移動局を新しいライブラリとスケッチでビルドする。旧固定局はCompact要求に空ACKを返すことがあるが、新移動局はそれをSUCCESSとしない。自動フォールバックはしない。比較の際は両モードの記録を混ぜない。Cardputerの `session.json` に `survey_mode` を記録する。無線設定、5秒TX guard、10秒測定間隔、15秒応答期限は変更しない。
+`AFPBoard.h` の `kCompactSurvey` を `true`（既定）にすると、移動局は固定局のRSSIを含むAFP ACKだけで測定する（Survey Liteは `PING_COMPACT`、Cardputerは既定で `PING_STATUS`）。`false` なら従来のPING/ACK/PONG/ACK。固定局は要求タイプに応じて両方式を扱い、設定は不要。先に固定局だけを新しい `fixed_node` に更新し、旧Survey Liteで通信確認してから、移動局を新しいライブラリとスケッチでビルドする。旧固定局はCompact要求に空ACKを返すことがあるが、新移動局はそれをSUCCESSとしない。自動フォールバックはしない。比較の際は両モードの記録を混ぜない。Cardputerの `session.json` に `survey_mode` を記録する。無線設定、5秒TX guard、10秒測定間隔、15秒応答期限は変更しない。
+
+## 1b. v0.3 電源と時刻の診断
+
+- 固定局は従来のLegacy/Compactに加えて `PING_STATUS` に対応。Cardputerは `kMobileRequestStatus=true` が既定で、固定局もv0.3へ更新する。旧固定局との比較は `false` を指定して明示的に旧方式へ戻す。Survey Liteは変更不要。無線設定・送信間隔は変更しない。
+- 固定局のシリアル `?` で起動ID、稼働秒数、負荷維持の設定を表示。30秒ごとにも表示する。`K` はRGB LEDを白色で2秒/10秒点灯する診断用負荷パルスを有効化、`O` は無効化。初期値OFF、変更のみNVSに保存し再起動後も維持。IP5303や外部モバイルバッテリーを直接制御する機能ではない。自動停止を回避できるかは実測が必要。追加RF送信は行わない。固定局のバッテリー電圧・電流はTailBatでは取得不可。
+- Cardputerの残量・電圧は1秒周期で取得し `track.csv` と測定完了時の `survey.csv` に記録。充電状態・電流は取得不可。Status Viewに `BAT` (mV)、`FIX` (固定局稼働秒数、K=負荷維持有効)、衛星数を表示。
+- RMC時刻をESP32の単調タイマーへ対応付け、GNSS受信停止後も最後の同期から最大24時間、推定UTCを維持する。`utc_source` は `gnss_anchored` / `holdover` / `unknown`、`utc_sync_age_ms` は最後の時刻アンカーの経過。座標は従来通り古い場合は欠損。起動後に一度も有効な時刻を得ていない間はUTC空欄。再同期でUTCは修正され得るため、順序は `elapsed_ms` を使う。
+- 正常停止・CSVのflush/close成功後に `completion.json` を作成。存在しない、または有効なJSONでない場合は正常終了未確認。電源断と断定しない。過去のSD記録は上書きしない。
+- CardputerのLCD回転を0へ修正（Adv + M5GFX 0.3.xの実機報告に基づく）。
 
 ## 2. 動作確認済みのE220設定を読み取る
 
@@ -125,7 +134,7 @@ Cardputerが書き込みモードに入らない場合は、[公式のDownload M
 5. 屋外でGNSSの測位を確認します。古い測位は2.5秒で無効になります。
 6. USBを抜いた状態で、各局・E220・GNSS・SD記録が継続することを確認します。電池持続時間は実測していません。
 7. `ENTER` を2回押して停止し、`SAVED` を待ちます。処理中の測定を完了し、旧方式では最後のACKのホスト送信待機も終えてからファイルを閉じるため、停止には数秒〜20秒程度かかることがあります。`FINISHING / SAVING` 中は電源を切らずに待ちます。
-8. SDをPCで読み、4ファイルとマーカー、欠損値、軌跡が保存されたことを確認します。その後、新しいセッションを開始して走行します。
+8. SDをPCで読み、4基本ファイル・正常終了マーカーと記録マーカー、欠損値、軌跡が保存されたことを確認します。その後、新しいセッションを開始して走行します。
 
 2台目のATOMがある場合は、Cardputerの代わりに `atom-survey` を書き込むと、GNSS・SDを使わない2局の往復試験ができます。`AtomLoopbackTest` は2台の無線を使う名前付きサンプルで、UARTの電気的ループバックではありません。シリアルの `S` で停止、`R` で新しいセッションを開始します。
 
@@ -157,6 +166,7 @@ microSDの `/survey/<session-idの8桁hex>-<衝突回避番号>/` に保存し�
 | `track.csv` | 通信結果と独立した1 HzのGNSSスナップショット |
 | `events.csv` | 開始・停止、マーカー、リンク変化、AFPイベント、保存できた場合のSDエラー |
 | `session.json` | ソフトウェア版、測定条件、設定読み取り値、各指標の意味 |
+| `completion.json` | 正常停止後にのみ作成する完了マーカー |
 
 列定義、時刻・位置の対応、欠損と成功率の定義は [保存契約](PROTOCOL.md#observation-and-storage) を参照してください。書き込み失敗時は `REC` を解除し、画面とシリアルへエラーを出して新規測定を停止します。flushは約1秒ごとですが、突然の電源断によるデータ消失を防ぎ切る保証はありません。
 

@@ -107,9 +107,10 @@ void Network::submit(unsigned sender, const uint8_t* bytes, size_t length) {
               to.address() != kBroadcast)) {
     return; // Same transparent address, with the FFFF broadcast/monitor exception.
   }
-  const bool pong = tx.packet.payloadLength == kPongBytes &&
+  const bool pong = (tx.packet.payloadLength == kPongBytes &&
       ((tx.packet.kind == kData && tx.packet.payload[2] == kPong) ||
-       (tx.packet.kind == kAck && tx.packet.payload[2] == kAckSurvey));
+       (tx.packet.kind == kAck && tx.packet.payload[2] == kAckSurvey))) ||
+      (tx.packet.payloadLength == kStatusAckBytes && tx.packet.kind == kAck && tx.packet.payload[2] == kAckStatus);
   if (pong && dropPongs) return;
   std::vector<uint8_t> output(bytes + prefix, bytes + length);
   if (to.packetRssiEnabled()) output.push_back(recipient == 1 ? 166 : 179);
@@ -146,8 +147,8 @@ static void received(const uint8_t* bytes, size_t length, bool valid,
   static_cast<Node*>(context)->receive(bytes, length, valid, rssi, nowMs);
 }
 
-static SurveyConfig surveyConfig(bool compact) {
-  SurveyConfig config; config.compactAck = compact; return config;
+static SurveyConfig surveyConfig(bool compact, bool status) {
+  SurveyConfig config; config.compactAck = compact; config.requestStatus = status; return config;
 }
 
 struct Experiment {
@@ -159,7 +160,7 @@ struct Experiment {
   SurveyEngine survey;
   Responder responder;
   Experiment(bool fixedMode = true, bool mobileRssi = true,
-             bool fixedRssi = true, bool addressesMatch = true, bool compact = false)
+             bool fixedRssi = true, bool addressesMatch = true, bool compact = false, bool status = false)
       : mobileUart(network, 0, moduleProfile(0x7a2b, fixedMode, mobileRssi)),
         fixedUart(network, 1, moduleProfile(
             !fixedMode && addressesMatch ? 0x7a2b : 0x4321, fixedMode, fixedRssi)),
@@ -167,7 +168,7 @@ struct Experiment {
         fixedRadio(fixedUart, fixedUart.profile),
         mobile(mobileRadio, hostConfig(2, 100)),
         fixed(fixedRadio, hostConfig(1, 200)),
-        survey(mobile, surveyConfig(compact), observed), responder(fixed, 2) {}
+        survey(mobile, surveyConfig(compact,status), observed), responder(fixed, 2) {}
 
   void tick(uint64_t nowMs) {
     network.nowMs = nowMs;
@@ -346,6 +347,29 @@ static void testCompactTimeoutAndRecovery() {
   assert(!good.downlinkRssiValid && e.survey.linkState() == LinkState::Up);
 }
 
+static void testStatusExchange() {
+  Experiment e(true,true,true,true,true,true);
+  e.responder.setStatus(12345,true);
+  assert(e.survey.start(0,789));
+  e.run(0,9000);
+  assert(e.observed.samples.size()==1);
+  const auto& first=e.observed.samples[0];
+  assert(first.result==Result::Success && first.fixedStatusValid);
+  assert(first.fixedBootId==12345 && first.fixedKeepAlive && first.uplinkRssiDbm==-90 && first.downlinkRssiDbm==-77);
+  assert(e.network.transmissions.size()==2);
+  assert(e.network.transmissions[0].packet.payload[2]==kPingStatus);
+  assert(e.network.transmissions[1].packet.payloadLength==kStatusAckBytes);
+  e.responder.setStatus(54321,false);
+  e.run(9005,19000);
+  assert(e.observed.samples.size()==2);
+  const auto& second=e.observed.samples[1];
+  assert(second.result==Result::Success && second.fixedBootId==54321);
+  assert(second.fixedUptimeS>=10 && !second.fixedKeepAlive);
+  e.network.dropPongs=true;
+  e.run(19005,35000);
+  assert(e.observed.samples.size()==3 && !e.observed.samples[2].fixedStatusValid);
+  assert(e.observed.samples[2].result==Result::Timeout);
+}
 int main() {
   testFourPacketExchange();
   testContinuousAndDuplicatePongs();
@@ -354,6 +378,7 @@ int main() {
   testPartialReceiveRecoveryBeforeNextSurvey();
   testCompactExchange();
   testCompactTimeoutAndRecovery();
-  puts("E220 integration: 7 suites passed (4/2-packet UART, pacing, loss/stop, modes/RSSI, resync, recovery).");
+  testStatusExchange();
+  puts("E220 integration: 8 suites passed (4/2-packet UART, pacing, loss/stop, modes/RSSI, resync, recovery).");
   return 0;
 }

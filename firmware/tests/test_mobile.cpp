@@ -95,10 +95,11 @@ void testGnss() {
   bad[bad.size()-4]='X'; serial.feed(bad); gnss.poll(5000);
   assert(gnss.snapshot(5000).latitude==10);
   fix=gnss.snapshot(7000,2500);
-  assert(!fix.locationValid && !fix.utcValid && !fix.altitudeValid && !fix.satellitesValid);
-  assert(fix.utc[0]=='\0');
+  assert(!fix.locationValid && fix.utcValid && !fix.altitudeValid && !fix.satellitesValid);
+  assert(fix.utcSource==survey::UtcSource::Holdover);
+  assert(std::strcmp(fix.utc,"2026-12-05T12:00:06.000Z")==0);
   feed(gnss,serial,"GNRMC,120005.000,A,1000.0000,N,02000.0000,E,2,0,321226,,,A",8000);
-  assert(!gnss.snapshot(8000).utcValid); // Invalid calendar date.
+  assert(gnss.snapshot(8000).utcSource==survey::UtcSource::Holdover); // Invalid date cannot replace anchor.
   feed(gnss,serial,"GNGGA,120005.000,1000.0000,N,02000.0000,E,0,00,1.0,12.5,M,0.0,M,,",8010);
   assert(!gnss.snapshot(8010).locationValid);
   // New RMC does not make a stale GGA altitude/satellite count fresh.
@@ -108,7 +109,8 @@ void testGnss() {
   // New GGA cannot make stale RMC coordinates/time current.
   feed(gnss,serial,"GNGGA,120015.000,1000.0000,N,02000.0000,E,1,08,1.0,12.5,M,0.0,M,,",18000);
   fix=gnss.snapshot(18000,2500);
-  assert(!fix.locationValid && !fix.utcValid && !fix.altitudeValid);
+  assert(!fix.locationValid && fix.utcValid && !fix.altitudeValid);
+  assert(fix.utcSource==survey::UtcSource::Holdover);
   assert(fix.satellitesValid && fix.satellites==8);
   serial.feed("$"+std::string(3000,'x')); gnss.poll(9000);
   assert(serial.available()>0); // Poll workload is bounded.
@@ -140,36 +142,41 @@ void testLogger() {
   sample.result=survey::Result::Timeout; sample.txSubmitted=true;
   assert(log.logSample(sample));
   auto fields=csvFields(lastRow(fakeFiles[directory+"/survey.csv"]->data));
-  assert(fields.size()==23 && fields[0].empty());
+  assert(fields.size()==31 && fields[0].empty());
   for(size_t i=5;i<=9;++i) assert(fields[i].empty());
   assert(fields[10]=="0" && fields[11].empty());
   assert(fields[12].empty() && fields[13].empty() && fields[14].empty());
   assert(fields[15]=="TIMEOUT" && fields[18]=="1");
   sample.fix.locationValid=true; sample.fix.latitude=sample.fix.longitude=0;
   sample.fix.utcValid=true; std::strcpy(sample.fix.utc,"2026-12-05T12:00:00.000Z");
-  sample.fix.ageMs=0;
+  sample.fix.ageMs=0; sample.fix.utcSource=survey::UtcSource::Holdover; sample.fix.utcSyncAgeMs=5000;
   sample.result=survey::Result::Success;
   sample.uplinkRssiValid=true; sample.uplinkRssiDbm=-86;
   sample.downlinkRssiValid=false; sample.rttValid=true; sample.rttMs=1200;
-  assert(log.logSample(sample));
+  sample.fixedStatusValid=true; sample.fixedBootId=123; sample.fixedUptimeS=77; sample.fixedKeepAlive=true;
+  assert(log.logSample(sample, 3820, 70));
   fields=csvFields(lastRow(fakeFiles[directory+"/survey.csv"]->data));
   assert(fields[5]=="0.0000000" && fields[6]=="0.0000000");
   assert(fields[12]=="-86" && fields[13].empty() && fields[14]=="1200");
+  assert(fields[23]=="holdover" && fields[24]=="5000");
+  assert(fields[25]=="3820" && fields[26]=="70" && fields[27]=="123" && fields[28]=="77" && fields[29]=="1" && fields[30].empty());
   assert(log.logTrack(sample.fix,9500));
-  assert(csvFields(lastRow(fakeFiles[directory+"/track.csv"]->data)).size()==12);
+  assert(csvFields(lastRow(fakeFiles[directory+"/track.csv"]->data)).size()==16);
   assert(log.logEvent("marker",9500,sample.fix,"hill, \"test\""));
   fields=csvFields(lastRow(fakeFiles[directory+"/events.csv"]->data));
-  assert(fields.size()==8 && fields[7]=="hill, \"test\"");
+  assert(fields.size()==10 && fields[7]=="hill, \"test\"");
   const int flushes=fakeFiles[directory+"/survey.csv"]->flushes;
   assert(log.flush(1500) && fakeFiles[directory+"/survey.csv"]->flushes==flushes);
   assert(log.flush(2000) && fakeFiles[directory+"/survey.csv"]->flushes==flushes+1);
-  assert(log.close(9600) && !log.recording());
+  assert(log.close(9600,true) && !log.recording());
+  assert(fakeFiles[directory+"/completion.json"]->data.find("complete")!=std::string::npos);
   assert(log.beginSession(info,10000));
   assert(std::string(log.directory())=="/survey/00001234-001");
   fakeWriteFailure=true;
   assert(!log.logSample(sample));
   assert(!log.recording() && !log.healthy() && !log.sdReady());
   assert(std::strcmp(log.error(),"SD write failed")==0);
+  assert(!fakeFiles.count("/survey/00001234-001/completion.json"));
   assert(Serial.output.find("AFP storage error")!=std::string::npos);
   fakeWriteFailure=false;
   assert(log.beginSession(info,11000));

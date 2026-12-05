@@ -6,6 +6,7 @@
 #include <M5Cardputer.h>
 #include <SD.h>
 #include <TinyGPS++.h>
+#include "UtcClock.h"
 
 namespace afp {
 namespace mobile {
@@ -35,6 +36,7 @@ class Gnss {
   size_t sentenceLength_;
   bool collecting_;
   survey::GnssFix fix_;
+  UtcClock clock_;
   uint64_t rmcAtMs_, ggaAtMs_;
   bool haveRmc_, haveGga_;
   void parseSentence(uint64_t nowMs);
@@ -46,7 +48,7 @@ struct SessionInfo {
   uint32_t intervalMs, responseTimeoutMs, maxFixAgeMs;
   uint32_t radioUartBaud, radioTxGuardMs;
   bool radioSettingsVerified, radioRssiEnabled, radioFixedMode;
-  bool compactAck;
+  bool compactAck, requestStatus;
   uint8_t radioChannel, radioRegisters[8];
   const char* firmwareRevision;
   SessionInfo();
@@ -57,13 +59,13 @@ class SessionLogger {
   SessionLogger();
   bool beginSd();
   bool beginSession(const SessionInfo& info, uint64_t nowMs);
-  bool logSample(const survey::Sample& sample);
-  bool logTrack(const survey::GnssFix& fix, uint64_t nowMs);
+  bool logSample(const survey::Sample& sample, int batteryMv = -1, int batteryPercent = -1);
+  bool logTrack(const survey::GnssFix& fix, uint64_t nowMs, int batteryMv = -1, int batteryPercent = -1);
   bool logEvent(const char* event, uint64_t nowMs,
                 const survey::GnssFix& fix, const char* detail = "");
   // Flush periodically; filesystem/card internal caching can still lose data.
   bool flush(uint64_t nowMs, bool force = false);
-  bool close(uint64_t nowMs);
+  bool close(uint64_t nowMs, bool normalEnd = false);
   bool sdReady() const { return mounted_; }
   bool recording() const { return active_ && healthy_; }
   bool healthy() const { return healthy_; }
@@ -88,6 +90,7 @@ struct UiActions {
 
 struct UiState {
   bool running, stopping, radioReady, sdReady, recording;
+  int batteryMv;
   int batteryPercent;  // -1 means unavailable; percentage is board estimate.
   uint32_t intervalMs, responseTimeoutMs;
   const char* message; // Short ASCII status/error; lifetime covers render().

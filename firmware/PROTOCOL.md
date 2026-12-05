@@ -128,11 +128,15 @@ A send is deferred while local RX bytes or a partial frame remain, while the RX 
 
 Each new session uses a nonzero random 32-bit ID and a previously unused directory `/survey/<8-hex-ID>-<three-digit-collision-index>/`. All CSV text is UTF-8, unknown numeric fields are empty, and strings are quoted/escaped. A valid coordinate of zero remains zero. Each completed measurement creates one survey row; pending measurements are not yet represented there.
 
+### v0.3 optional status response
+
+New message types `5` (`PING_STATUS`) and `6` (`ACK_STATUS`) use the unchanged AFP header/application version. PING_STATUS uses the same 11-byte request body. ACK_STATUS uses a 16-byte payload: app/version/type (3), session ID (4, big-endian), flags (1; bit 0 RSSI valid, bit 1 LED load-pulse mode enabled), uplink E220 RSSI byte (1, raw minus 256 when valid), nonzero boot ID (4, big-endian), uptime seconds (3, big-endian, saturates at 0xffffff). AFP header sequence supplies correlation instead of repeating it in the status payload. Uptime is sampled at PING receipt, not at ACK arrival. The response is 29 AFP bytes + 3 fixed-address prefix, within the existing adapter ceiling. PING remains 24 AFP bytes. Two transmissions, no additional RF packets or guard changes. Old compact requests still receive the exact 14-byte v0.2 ACK; legacy PING/PONG is unchanged. Cardputer requires the new responder when status mode is selected; Survey Lite remains in the earlier compact mode. Fixed battery voltage is not observable with TailBat and is not encoded on air.
+
 ### Clocks and positions
 
 `elapsed_ms` is ESP32 monotonic time relative to the recording start. It remains usable without GNSS and does not wrap at the Arduino 32-bit `millis()` boundary. For survey rows it marks the host's request creation; `completed_elapsed_ms` marks success/failure finalization.
 
-`utc` is the GNSS RMC **fix timestamp** of the captured snapshot. It is not an interpolated timestamp of the host request or file write. It stays blank when unavailable or stale. `fix_age_ms` records the snapshot's RMC age. Location and UTC are tied to the same parsed RMC; an invalid fix clears old coordinates. Altitude and satellite count come from independently aged GGA observations, and speed has its own validity. Altitude is NMEA GGA mean sea level in metres, not ellipsoid height.
+For schema 2, `utc` is an estimated observation timestamp derived from the last checksum-valid RMC date/time and local monotonic elapsed time. `utc_source` distinguishes `gnss_anchored` (anchor age <= freshness threshold) from `holdover` (older anchor, at most 24 hours) and `unknown` (no usable anchor). `utc_sync_age_ms` is time since the last accepted anchor, not a precision guarantee; RMC UART latency and oscillator drift are not calibrated. A valid RMC location/time pair may correct a large UTC jump; `elapsed_ms` remains the ordering authority. No time survives a reboot before a new anchor. `fix_age_ms` records RMC position age. An invalid fix clears old coordinates independently of time. Altitude and satellite count come from independently aged GGA observations, and speed has its own validity. Altitude is NMEA GGA mean sea level in metres, not ellipsoid height.
 
 Survey rows capture the GNSS snapshot when the host creates a PING request. Queuing and the response delay (including the separately paced PONG in legacy mode) mean actual uplink/downlink reception can occur later and at different positions on a moving bicycle. Use `elapsed_ms`, `completed_elapsed_ms`, the event log and independent track when aligning observations; do not assume both RSSI readings occurred at the row's exact coordinate.
 
@@ -141,7 +145,7 @@ Survey rows capture the GNSS snapshot when the host creates a PING request. Queu
 ### `survey.csv`
 
 ```csv
-utc,elapsed_ms,node_id,peer_id,seq,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,uplink_rssi_dbm,downlink_rssi_dbm,rtt_ms,result,session_id,completed_elapsed_ms,tx_submitted,ping_acked,utc_valid,alt_valid,speed_valid
+utc,elapsed_ms,node_id,peer_id,seq,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,uplink_rssi_dbm,downlink_rssi_dbm,rtt_ms,result,session_id,completed_elapsed_ms,tx_submitted,ping_acked,utc_valid,alt_valid,speed_valid,utc_source,utc_sync_age_ms,mobile_battery_mv_at_completion,mobile_battery_pct_at_completion,fixed_boot_id,fixed_uptime_s,fixed_keepalive,fixed_battery_mv
 ```
 
 | Columns | Definition |
@@ -156,13 +160,17 @@ utc,elapsed_ms,node_id,peer_id,seq,lat,lon,alt_m,speed_kmh,satellites,gnss_valid
 | `rtt_ms`, `result` | Host round trip and one of the four results above |
 | `tx_submitted`, `ping_acked` | Host submission and observed PING ACK flags (0/1) |
 | `utc_valid`, `alt_valid`, `speed_valid` | Explicit validity of those fields (0/1) |
+| `utc_source`, `utc_sync_age_ms` | Anchor provenance and age; UTC may step on correction |
+| `mobile_battery_mv_at_completion`, `mobile_battery_pct_at_completion` | Last periodic local reading at sample completion; unknown blank |
+| `fixed_boot_id`, `fixed_uptime_s`, `fixed_keepalive` | Observed only on valid status response; blank on missing status |
+| `fixed_battery_mv` | Reserved empty field; TailBat has no measurement interface |
 
 The two RSSI fields are independently optional even on SUCCESS. When no valid measurement response arrives, uplink RSSI is unavailable and remains empty. In legacy mode the empty PING ACK does not substitute for PONG RSSI. In compact mode a valid ACK_SURVEY is the measurement response.
 
 ### `track.csv`
 
 ```csv
-utc,elapsed_ms,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,utc_valid,alt_valid,speed_valid
+utc,elapsed_ms,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,utc_valid,alt_valid,speed_valid,utc_source,utc_sync_age_ms,mobile_battery_mv,mobile_battery_pct
 ```
 
 These fields have the same semantics, sampled independently of radio success at approximately 1 Hz while recording. GNSS loss produces rows with blank invalid fields; missed polling intervals do not produce fabricated catch-up positions.
@@ -170,19 +178,19 @@ These fields have the same semantics, sampled independently of radio success at 
 ### `events.csv`
 
 ```csv
-utc,elapsed_ms,event,lat,lon,gnss_valid,fix_age_ms,detail
+utc,elapsed_ms,event,lat,lon,gnss_valid,fix_age_ms,detail,utc_source,utc_sync_age_ms
 ```
 
 Application events are `session_start`, `stop_requested`, `session_end`, `marker`, `link_state` and best-effort `storage_error`. AFP events are `QUEUED`, `TX_SUBMITTED`, `TX_REJECTED`, `TX_ERROR`, `QUEUE_EXPIRED`, `AFP_ACK`, `ACK_EXPIRED`, `DUPLICATE`, `INVALID_FRAME`, `FOREIGN_FRAME` and `ACK_QUEUE_FULL`. AFP `detail` contains frame kind/source/destination/sequence; link changes contain the resulting state. An SD failure may prevent its own diagnostic row from being stored, so visible/serial error reporting remains necessary.
 
 ### `session.json` and durability
 
-Schema is `afp-field-survey-1`. Metadata records firmware revision, `survey_mode` (`compact_ack` or `legacy_pong`), session/node IDs, monotonic start, sampling/deadline/freshness settings, radio UART/channel/mode/readable registers, and the semantics of UTC/RTT/success rate. Profile provenance is `esp32_nvs_readback`; `saved_readback_present` reflects the local copy while `live_radio_configuration_verified` is always false. It explicitly records `rf_completion_observable: false` and `power_loss_durability_guaranteed: false`.
+New sessions use schema `afp-field-survey-2`; prior schema-1 data remains unchanged. Metadata records firmware revision, `survey_mode` (`compact_status`, `compact_ack` or `legacy_pong`), session/node IDs, monotonic start, sampling/deadline/freshness settings, radio UART/channel/mode/readable registers, and the semantics of UTC/RTT/success rate. Profile provenance is `esp32_nvs_readback`; `saved_readback_present` reflects the local copy while `live_radio_configuration_verified` is always false. It explicitly records `rf_completion_observable: false` and `power_loss_durability_guaranteed: false`.
 
-The logger flushes roughly once a second and at an orderly stop, checks reported short writes/write errors, and uses bounded 640-byte CSV rows. It creates fresh files, does not recover an interrupted session, and cannot promise media durability if power is removed or a card fails without reporting an error. An SD error cancels recording and prevents new survey requests instead of continuing with a misleading REC indicator.
+A valid `completion.json` is written after normal stop and successful CSV flush/close; its absence does not establish the cause of interruption. The logger flushes roughly once a second and at an orderly stop, checks reported short writes/write errors, and uses bounded 640-byte CSV rows. It creates fresh files, does not recover an interrupted session, and cannot promise media durability if power is removed or a card fails without reporting an error. An SD error cancels recording and prevents new survey requests instead of continuing with a misleading REC indicator.
 
 ## Verification boundary
 
-Native tests exercise the portable codec against the existing Python codec, queue/ACK/correlation behavior, 5-second paced exchanges, loss/local failure distinctions, long-run bounded state, E220 framing/readback, and the real TinyGPSPlus 1.0.3 parser. Board/SD/display/keyboard IO is mocked for host tests. The v0.1.0 fixed/mobile sketches and diagnostics were compiled with the pinned ESP32 toolchain. The v0.2 host tests preserve the four-packet tests and exercise the compact two-packet UART exchange, 60 consecutive scheduled measurements in a 10-minute synthetic test, duplicates, missing reply/recovery, missing RSSI and wrong/legacy ACK rejection. v0.2 ESP32 builds and real RF validation are still pending.
+Native tests exercise the portable codec against the existing Python codec, queue/ACK/correlation behavior, 5-second paced exchanges, loss/local failure distinctions, long-run bounded state, E220 framing/readback, and the real TinyGPSPlus 1.0.3 parser. Board/SD/display/keyboard IO is mocked for host tests. The v0.1.0 fixed/mobile sketches and diagnostics were compiled with the pinned ESP32 toolchain. The v0.2 host tests preserve the four-packet tests and exercise the compact two-packet UART exchange, 60 consecutive scheduled measurements in a 10-minute synthetic test, duplicates, missing reply/recovery, missing RSSI and wrong/legacy ACK rejection. v0.2 fixed/Survey Lite/Cardputer builds and RF validation subsequently succeeded in field use. v0.3 native core, E220, status integration, and UTC clock tests passed; mock logger/UI tests passed without real TinyGPSPlus. v0.3 ESP32 builds and field validation are pending.
 
 Tests do not establish actual RF reception, battery operation, GNSS antenna performance, display visibility, speaker operation, storage latency or power-loss behavior. The reproducible commands are in the [firmware guide](README.md#開発検証), and the current observed software evidence is recorded in [validation](../docs/validation.md).

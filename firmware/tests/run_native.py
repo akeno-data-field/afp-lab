@@ -41,6 +41,9 @@ def main():
                        [str(FW / "tests" / ("test_" + name + ".cpp")),
                         "-o", str(executable)], check=True, cwd=ROOT)
         subprocess.run([str(executable)], check=True, cwd=ROOT)
+    clock = build / ("test_utc_clock" + suffix)
+    subprocess.run([args.cxx] + flags + ["-I", str(mobile), str(FW / "tests" / "test_utc_clock.cpp"), "-o", str(clock)], check=True, cwd=ROOT)
+    subprocess.run([str(clock)], check=True, cwd=ROOT)
     subprocess.run([sys.executable, str(FW / "tests" / "check_vectors.py"),
                     str(build / ("test_core" + suffix))], check=True, cwd=ROOT)
     if args.tinygps_source:
