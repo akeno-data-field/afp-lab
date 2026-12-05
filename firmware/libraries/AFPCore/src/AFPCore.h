@@ -68,6 +68,11 @@ class NodeListener {
  public:
   virtual ~NodeListener() {}
   virtual void onData(const Packet& packet, const RxMetadata& metadata) = 0;
+  // Optional application-provided ACK payload, bounded by the radio limit.
+  // Default is the original empty ACK. No application work is required.
+  virtual size_t ackPayload(const Packet&, const RxMetadata&, uint8_t*, size_t) { return 0; }
+  // Called only for a matching, outstanding, submitted DATA packet.
+  virtual void onAck(const Packet&, const RxMetadata&) {}
   virtual void onNodeEvent(const NodeEvent&) {}
 };
 

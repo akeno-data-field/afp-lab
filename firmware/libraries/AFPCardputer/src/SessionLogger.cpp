@@ -89,7 +89,7 @@ SessionInfo::SessionInfo()
     : sessionId(0), nodeId(2), peerId(1), intervalMs(10000),
       responseTimeoutMs(15000), maxFixAgeMs(2500), radioUartBaud(9600),
       radioTxGuardMs(0), radioSettingsVerified(false), radioRssiEnabled(false),
-      radioFixedMode(false), radioChannel(0), firmwareRevision("unknown") {
+      radioFixedMode(false), compactAck(false), radioChannel(0), firmwareRevision("unknown") {
   memset(radioRegisters, 0, sizeof(radioRegisters));
 }
 
@@ -160,7 +160,8 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
       "  \"gnss_track_interval_ms\": 1000, \"max_fix_age_ms\": %lu,\n"
       "  \"utc_semantics\": \"GNSS RMC fix timestamp; not sample start UTC; blank if unknown or stale\",\n"
       "  \"altitude_reference\": \"NMEA GGA mean sea level, metres\",\n"
-      "  \"rtt_semantics\": \"local monotonic host request to validated PONG; includes queue and processing\",\n"
+      "  \"survey_mode\": \"%s\",\n"
+      "  \"rtt_semantics\": \"local monotonic host request to validated response; includes queue and processing\",\n"
       "  \"success_denominator\": \"SUCCESS + TIMEOUT; excludes local TX_REJECTED and TX_ERROR\",\n"
       "  \"rf_completion_observable\": false,\n"
       "  \"radio\": {\"model\": \"M5Stack E220-920 JP\",\n"
@@ -175,6 +176,7 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
       revision, static_cast<unsigned long>(info.sessionId), info.nodeId, info.peerId,
       static_cast<unsigned long long>(nowMs), static_cast<unsigned long>(info.intervalMs),
       static_cast<unsigned long>(info.responseTimeoutMs), static_cast<unsigned long>(info.maxFixAgeMs),
+      info.compactAck ? "compact_ack" : "legacy_pong",
       info.radioSettingsVerified ? "true" : "false", static_cast<unsigned long>(info.radioUartBaud),
       static_cast<unsigned long>(info.radioTxGuardMs), info.radioChannel,
       info.radioRssiEnabled ? "true" : "false", info.radioFixedMode ? "true" : "false",

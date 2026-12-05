@@ -175,15 +175,22 @@ void Node::receive(const uint8_t* bytes, size_t length, bool rssiValid,
     notify(NodeEventType::Duplicate, p, nowMs);
     return;
   }
-  remember(p, nowMs);
+  const RxMetadata metadata = {rssiValid, rssiDbm, nowMs};
   if (p.kind == kData) {
+    remember(p, nowMs);
     Packet ack;
     ack.kind = kAck; ack.src = config_.address; ack.dst = p.src; ack.seq = p.seq;
-    // FIFO ACK first, then the application may append a PONG. Never spin/wait.
+    // FIFO ACK first. An application can supply bounded metadata without
+    // creating another DATA packet; the default ACK remains empty.
+    if (listener_ && radio_.maxFrameBytes() >= kHeaderBytes) {
+      size_t cap = radio_.maxFrameBytes() - kHeaderBytes;
+      if (cap > kMaxPayloadBytes) cap = kMaxPayloadBytes;
+      const size_t n = listener_->ackPayload(p, metadata, ack.payload, cap);
+      if (n <= cap) ack.payloadLength = static_cast<uint16_t>(n);
+    }
     if (!enqueue(ack, nowMs + config_.ackDelayMs, nowMs))
       notify(NodeEventType::AckQueueFull, ack, nowMs);
     if (listener_) {
-      const RxMetadata metadata = {rssiValid, rssiDbm, nowMs};
       listener_->onData(p, metadata);
     }
   } else {
@@ -191,8 +198,11 @@ void Node::receive(const uint8_t* bytes, size_t length, bool rssiValid,
       Pending& pending = pending_[i];
       if (pending.used && pending.peer == p.src && pending.seq == p.seq &&
           pending.expiresMs != UINT64_MAX && nowMs < pending.expiresMs) {
+        // An unsolicited ACK must not reserve a future sequence in dedup.
+        remember(p, nowMs);
         pending.used = false;
         notify(NodeEventType::AckReceived, p, nowMs);
+        if (listener_) listener_->onAck(p, metadata);
         break;
       }
     }

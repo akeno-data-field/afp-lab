@@ -40,7 +40,7 @@ void setup() {
   node = &fixed;
   ready = true;
   readyAtMs = afp::board::nowMs() + 1000;
-  Serial.println("TFN-01 READY: M0=M1=0; no automatic module configuration.");
+  Serial.println("TFN-01 READY: legacy/compact responder; M0=M1=0; no automatic module configuration.");
   Serial.println("ms,event,kind,source,destination,seq");
 }
 

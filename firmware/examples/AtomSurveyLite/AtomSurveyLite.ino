@@ -10,7 +10,10 @@
 static const int kButtonPin = 39;
 static const int kLedPin = 27;
 static const size_t kMaxRecords = 256;
-static const char kLogPath[] = "/survey-lite.csv";
+// Separate files keep the verified four-packet records intact and avoid
+// pooling incomparable modes. Recompile with kCompactSurvey=false to append
+// to the legacy log. L always exports the original file read-only.
+static const char* const kLogPath = afp::board::kCompactSurvey ? "/survey-lite-compact.csv" : "/survey-lite.csv";
 static const char kHeader[] =
     "session_id,elapsed_ms,uptime_ms,node_id,peer_id,seq,result,uplink_rssi_dbm,downlink_rssi_dbm,rtt_ms,ping_acked,tx_submitted,e220_reg03_hex,frequency_khz,sf,bw_khz\n";
 
@@ -174,6 +177,7 @@ void startSession(uint64_t now) {
 
 void printHelp() {
   Serial.println("Button or R: start; button or S: stop; D: dump CSV; C: clear CSV (stopped only).");
+  Serial.printf("Mode: %s; D/C current file: %s; L exports legacy file.\n", afp::board::kCompactSurvey ? "COMPACT" : "LEGACY", kLogPath);
   Serial.println("F: initialize LittleFS only if mount failed (formats data filesystem; not NVS). ? : status.");
   Serial.printf("records=%u/%u, radio=%s, filesystem=%s, log=%s, state=%s\n",
       static_cast<unsigned>(recordCount), static_cast<unsigned>(kMaxRecords),
@@ -181,15 +185,15 @@ void printHelp() {
       logHealthy ? "OK" : "ERROR", sessionOpen ? (stopping ? "STOPPING" : "RECORDING") : "STOPPED");
 }
 
-void dumpLog() {
+void dumpLog(const char* path) {
   if (sessionOpen) { Serial.println("Stop recording first."); return; }
   if (!mounted) { Serial.println("ERROR: filesystem not mounted."); return; }
   Serial.println("=== CSV BEGIN ===");
-  File f = LittleFS.open(kLogPath, "r");
+  File f = LittleFS.open(path, "r");
   if (f) {
     while (f.available()) { const int c = f.read(); if (c < 0) break; Serial.write(static_cast<uint8_t>(c)); }
     f.close();
-  } else if (!LittleFS.exists(kLogPath)) Serial.print(kHeader);
+  } else if (!LittleFS.exists(path)) Serial.print(kHeader);
   else Serial.println("ERROR: cannot open log.");
   Serial.println(); Serial.println("=== CSV END ===");
 }
@@ -198,7 +202,8 @@ void serialCommand(int key, uint64_t now) {
   switch (key) {
     case 'R': case 'r': startSession(now); break;
     case 'S': case 's': requestStop(); break;
-    case 'D': case 'd': dumpLog(); break;
+    case 'D': case 'd': dumpLog(kLogPath); break;
+    case 'L': case 'l': dumpLog("/survey-lite.csv"); break;
     case 'C': // Deliberately uppercase only; no implicit deletion.
       if (sessionOpen || !mounted) { Serial.println("Clear refused: stop and mount first."); break; }
       if (LittleFS.exists(kLogPath) && !LittleFS.remove(kLogPath)) {
@@ -236,7 +241,7 @@ void setup() {
     node = &mobile; engine = &survey;
   } else Serial.println("E220 CONFIG REQUIRED: run E220ReadConfig on this Atom first.");
   readyAtMs = afp::board::nowMs() + 1000;
-  Serial.println("AFP Survey Lite v0.1.1 - manual start; M0=M1=0.");
+  Serial.println("AFP Survey Lite v0.2.0 experimental - manual start; M0=M1=0.");
   if (!mounted) Serial.println("LittleFS mount failed; do NOT format if existing data is needed. F initializes the filesystem.");
   if (mounted && !logHealthy) Serial.println("Invalid/incomplete log: D exports existing data, C clears it.");
   printHelp();

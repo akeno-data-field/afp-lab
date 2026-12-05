@@ -23,10 +23,18 @@ void addResult(Statistics& stats, Result result) {
     case Result::TxError: ++stats.txErrors; break;
   }
 }
-bool appPacket(const Packet& p, uint8_t type, size_t expectedSize) {
-  return p.kind == kData && p.payloadLength == expectedSize &&
+bool appPacket(const Packet& p, uint8_t type, size_t expectedSize, uint8_t kind = kData) {
+  return p.kind == kind && p.payloadLength == expectedSize &&
          p.payload[0] == kAppId && p.payload[1] == kAppVersion &&
          p.payload[2] == type;
+}
+void responsePayload(const Packet& p, const RxMetadata& meta, uint8_t type, uint8_t* out) {
+  out[0] = kAppId; out[1] = kAppVersion; out[2] = type;
+  memcpy(out + 3, p.payload + 3, 8);
+  out[11] = meta.rssiValid ? 1 : 0;
+  const uint16_t rssi = static_cast<uint16_t>(meta.rssiValid ? meta.rssiDbm : 0);
+  out[12] = static_cast<uint8_t>(rssi >> 8);
+  out[13] = static_cast<uint8_t>(rssi);
 }
 }  // namespace
 
@@ -54,7 +62,7 @@ bool Statistics::successPercent(float& percent) const {
 }
 
 SurveyConfig::SurveyConfig()
-    : peerId(1), intervalMs(10000), responseTimeoutMs(15000), maxFixAgeMs(5000) {}
+    : peerId(1), intervalMs(10000), responseTimeoutMs(15000), maxFixAgeMs(5000), compactAck(false) {}
 
 GnssFix agedFix(const GnssFix& fix, uint64_t nowMs, uint32_t maxAgeMs) {
   GnssFix out = fix;
@@ -103,7 +111,7 @@ void SurveyEngine::beginMeasurement(uint64_t nowMs, const GnssFix& fix) {
   active_.startedMs = nowMs;
   active_.fix = agedFix(fix, nowMs, config_.maxFixAgeMs);
   active_.seq = node_.nextSequence();
-  uint8_t payload[kPingBytes] = {kAppId, kAppVersion, kPing};
+  uint8_t payload[kPingBytes] = {kAppId, kAppVersion, config_.compactAck ? kPingCompact : kPing};
   write32(payload + 3, sessionId_);
   write32(payload + 7, active_.seq);
   pending_ = true;
@@ -145,8 +153,17 @@ void SurveyEngine::complete(Result result, uint64_t nowMs) {
 }
 
 void SurveyEngine::onData(const Packet& p, const RxMetadata& meta) {
+  if (!config_.compactAck && appPacket(p, kPong, kPongBytes)) acceptResponse(p, meta);
+}
+
+void SurveyEngine::onAck(const Packet& p, const RxMetadata& meta) {
+  if (config_.compactAck && appPacket(p, kAckSurvey, kPongBytes, kAck) &&
+      p.seq == active_.seq) acceptResponse(p, meta);
+}
+
+void SurveyEngine::acceptResponse(const Packet& p, const RxMetadata& meta) {
   if (!pending_ || !active_.txSubmitted || p.src != config_.peerId ||
-      !appPacket(p, kPong, kPongBytes) || p.payload[11] > 1 ||
+      p.payload[11] > 1 ||
       read32(p.payload + 3) != sessionId_ || read32(p.payload + 7) != active_.seq)
     return;
   if (meta.receivedMs - active_.startedMs >= config_.responseTimeoutMs) {
@@ -201,16 +218,19 @@ Responder::Responder(Node& node, uint16_t peerId, NodeListener* diagnostics)
   node_.setListener(this);
 }
 
+size_t Responder::ackPayload(const Packet& p, const RxMetadata& meta, uint8_t* out, size_t cap) {
+  if (p.src != peerId_ || !appPacket(p, kPingCompact, kPingBytes) ||
+      read32(p.payload + 7) != p.seq || cap < kPongBytes) return 0;
+  responsePayload(p, meta, kAckSurvey, out);
+  return kPongBytes;
+}
+
 void Responder::onData(const Packet& p, const RxMetadata& meta) {
   if (diagnostics_) diagnostics_->onData(p, meta);
   if (p.src != peerId_ || !appPacket(p, kPing, kPingBytes) ||
       read32(p.payload + 7) != p.seq) return;
-  uint8_t pong[kPongBytes] = {kAppId, kAppVersion, kPong};
-  memcpy(pong + 3, p.payload + 3, 8);
-  pong[11] = meta.rssiValid ? 1 : 0;
-  const uint16_t rssi = static_cast<uint16_t>(meta.rssiValid ? meta.rssiDbm : 0);
-  pong[12] = static_cast<uint8_t>(rssi >> 8);
-  pong[13] = static_cast<uint8_t>(rssi);
+  uint8_t pong[kPongBytes];
+  responsePayload(p, meta, kPong, pong);
   uint32_t seq = 0;
   node_.sendData(p.src, pong, sizeof(pong), meta.receivedMs, seq);
 }

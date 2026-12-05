@@ -10,7 +10,7 @@
 namespace afp {
 namespace board {
 
-static const char kFirmwareVersion[] = "field-survey-0.1.0";
+static const char kFirmwareVersion[] = "field-survey-0.2.0-experimental";
 static const uint16_t kFixedId = 1;
 static const uint16_t kMobileId = 2;
 // Grove RX is the white wire; TX is yellow. No M0/M1/AUX on this connector.
@@ -19,6 +19,9 @@ static const int kRadioRx = 1, kRadioTx = 2;
 #else
 static const int kRadioRx = 32, kRadioTx = 26;
 #endif
+// The upgraded responder handles both modes. Set false for a controlled
+// comparison or when using a v0.1 fixed station. No silent fallback.
+static const bool kCompactSurvey = true;
 static const uint32_t kIntervalMs = 10000;
 static const uint32_t kResponseTimeoutMs = 15000;
 static const uint32_t kMaxFixAgeMs = 2500;
@@ -49,6 +52,7 @@ inline survey::SurveyConfig surveyConfig() {
   c.intervalMs = kIntervalMs;
   c.responseTimeoutMs = kResponseTimeoutMs;
   c.maxFixAgeMs = kMaxFixAgeMs;
+  c.compactAck = kCompactSurvey;
   return c;
 }
 

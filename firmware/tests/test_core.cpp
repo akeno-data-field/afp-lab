@@ -289,6 +289,49 @@ static void testCorrelationTimeoutAndRecovery() {
   assert(engine.statistics().successes == 0);
 }
 
+static void testCompactCorrelationAndLegacyAck() {
+  FakeRadio radio; Node mobile(radio, nodeConfig(2)); SurveySink sink;
+  SurveyConfig cfg; cfg.compactAck = true; cfg.intervalMs = 1000;
+  cfg.responseTimeoutMs = 500;
+  SurveyEngine engine(mobile, cfg, sink);
+  assert(engine.start(0, 4321)); engine.update(0, freshFix(0)); mobile.update(0);
+  Packet request = decoded(radio.frames.back());
+  assert(request.payload[2] == kPingCompact);
+  Packet ack; ack.kind = kAck; ack.src = 1; ack.dst = 2; ack.seq = request.seq;
+  deliver(mobile, ack, 10); // Legacy fixed responder cannot complete compact mode.
+  assert(sink.samples.empty());
+  engine.update(500, freshFix(500));
+  assert(sink.samples.size() == 1 && sink.samples[0].pingAcked);
+  assert(sink.samples[0].result == Result::Timeout);
+  engine.update(1000, freshFix(1000)); mobile.update(1000);
+  request = decoded(radio.frames.back());
+  Packet reply = pong(1, request.seq, 4321, request.seq);
+  reply.kind = kAck; reply.payload[2] = kAckSurvey;
+  Packet wrong = reply; wrong.seq++;
+  deliver(mobile, wrong, 1010); assert(sink.samples.size() == 1);
+  // A legacy DATA PONG is not the compact response.
+  deliver(mobile, pong(1, 9999, 4321, request.seq), 1020);
+  assert(sink.samples.size() == 1);
+  deliver(mobile, reply, 1100, true, -77);
+  assert(sink.samples.size() == 2);
+  assert(sink.samples.back().result == Result::Success);
+  assert(sink.samples.back().pingAcked && sink.samples.back().rttMs == 100);
+  assert(sink.samples.back().uplinkRssiDbm == -90 && sink.samples.back().downlinkRssiDbm == -77);
+  deliver(mobile, reply, 1101); assert(sink.samples.size() == 2);
+  engine.update(2000, freshFix(2000));
+  // Prior injected DATA caused a standard ACK; drain it before the PING.
+  mobile.update(2000); mobile.update(2001);
+  request = decoded(radio.frames.back());
+  assert(request.kind == kData);
+  reply = pong(1, request.seq, 4322, request.seq); // wrong session, matching AFP ACK
+  reply.kind = kAck; reply.payload[2] = kAckSurvey;
+  deliver(mobile, reply, 2010); assert(sink.samples.size() == 2);
+  engine.update(2500, freshFix(2500));
+  assert(sink.samples.size() == 3 && sink.samples.back().result == Result::Timeout);
+  assert(sink.samples.back().pingAcked);
+  engine.requestStop(); assert(engine.stopped());
+}
+
 static void testLocalFailuresStopAndStaleFix() {
   FakeRadio radio; radio.result = RadioSendResult::Busy;
   Node mobile(radio, nodeConfig(2)); SurveySink sink;
@@ -403,8 +446,9 @@ int main(int argc, char** argv) {
   testAckMatchingAndExpiry();
   testFourPacketIntegrationAndPacing();
   testCorrelationTimeoutAndRecovery();
+  testCompactCorrelationAndLegacyAck();
   testLocalFailuresStopAndStaleFix();
   testDeadlineNoCatchupAndLongRun();
-  puts("core/survey: 7 suites passed (codec, bounded queues, ACKs, 4-packet pacing, correlation, errors, long-run)");
+  puts("core/survey: 8 suites passed (codec, bounded queues, ACKs, 4-packet pacing, compact correlation, errors, long-run)");
   return 0;
 }

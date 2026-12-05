@@ -1,6 +1,6 @@
 # Field Survey firmware contract
 
-This document defines the implemented two-node firmware subset, its application payload, radio boundary and recorded observations. The [main architecture](../docs/architecture.md) remains the source for the Python AFP model; the [firmware guide](README.md) owns deployment and operator instructions. Version: `field-survey-0.1.0` / application version 1.
+This document defines the implemented two-node firmware subset, its application payload, radio boundary and recorded observations. The [main architecture](../docs/architecture.md) remains the source for the Python AFP model; the [firmware guide](README.md) owns deployment and operator instructions. Version: `field-survey-0.2.0-experimental` / application version 1.
 
 ## Implementation boundaries
 
@@ -21,7 +21,9 @@ The experiment has one fixed node (logical AFP address 1) and one mobile node (a
 
 The AFP header is unchanged from `afp_lab.afp`: 13 bytes, big-endian `>BBHHIBH` (`version`, `kind`, `src`, `dst`, `seq`, `ttl`, `payload_length`). Version is 1; DATA is 1 and ACK is 2. This firmware sends TTL 1. There is no additional synchronization word or checksum in this header.
 
-Each node starts its outgoing DATA sequence from an ESP32 random value and increments it per request attempt. ACK copies the DATA sequence, reverses source/destination, and carries no payload. Received duplicates are identified by kind/source/destination/sequence. The codec has a 200-byte total frame ceiling, while the E220 adapter enforces the smaller limit below.
+Each node starts its outgoing DATA sequence from an ESP32 random value and increments it per request attempt. ACK copies the DATA sequence and reverses source/destination. Its default payload is empty. A bounded, application-supplied ACK payload is optional for explicitly requesting applications; existing DATA and empty-ACK behavior is preserved. Received duplicates are identified by kind/source/destination/sequence. The codec has a 200-byte total frame ceiling, while the E220 adapter enforces the smaller limit below.
+
+### Legacy exchange (four packets)
 
 Field Survey reserves application ID `0x01`, version `0x01`. All multi-byte application fields are big-endian.
 
@@ -48,6 +50,17 @@ ACK is enqueued before the application callback enqueues PONG. They are separate
 
 Acceptance requires the expected peer, exact application payload length, ID/version/type, current session ID, matching request sequence and a submitted PING. A late or unrelated PONG does not become a successful measurement. AFP may still ACK a valid DATA frame that the application rejects. Malformed application data does not count as a valid PONG.
 
+### Compact ACK exchange (two packets, experimental)
+
+The existing AFP header, DATA/ACK kinds and application version remain unchanged. Message type `3` (`PING_COMPACT`) requests the new behavior; its 11-byte payload is otherwise identical to PING. The responder recognizes the exact peer, app/version/type, length and echoed sequence. Instead of a separate PONG, its normal AFP ACK contains the 14-byte response with message type `4` (`ACK_SURVEY`), session ID, request sequence and optional uplink RSSI using the existing PONG field layout. Header sequence equals the request sequence. The requester checks a matching outstanding submitted DATA, the app payload, session, request sequence, peer and deadline. It uses the ACK's local RSSI for downlink RSSI. No ACK-of-ACK is sent. ACK payload is capped by the radio's maximum frame size; 27 AFP bytes plus three fixed-mode addressing bytes fit within the existing 32-byte UART ceiling. All other applications retain empty ACK by default.
+
+| Order | Direction | Frame | AFP bytes |
+| --- | --- | --- | ---: |
+| 1 | Mobile → fixed | DATA / PING_COMPACT | 24 |
+| 2 | Fixed → mobile | ACK / ACK_SURVEY | 27 |
+
+The new fixed node still handles legacy requests. The new requester in compact mode does not accept a legacy PONG or empty ACK as survey success and does not silently fall back. An empty ACK may still establish `ping_acked=1`, but does not provide measurement metadata. A lost compact reply cannot separate PING delivery from reply loss unless other observations are available. `NodeListener::ackPayload` and `onAck` keep application interpretation out of the portable core; the latter is called only after matching an outstanding submitted DATA. Unmatched ACKs no longer reserve future sequences in deduplication. The Python simulator has not been extended to generate application-bearing ACKs; the codec permits payloads, but this is a new physical-host behavior, not a simulation parity claim. It remains an experimental optional application response, not a general replacement for independent application replies.
+
 ## Scheduling and results
 
 The defaults are defined in [AFPBoard.h](libraries/AFPBoard/src/AFPBoard.h). They are initial bench-test settings, not measured field timing.
@@ -72,12 +85,12 @@ The FIFO holds 8 frames and reserves two slots against new application DATA so A
 
 | `result` | Exact interpretation |
 | --- | --- |
-| `SUCCESS` | A correctly correlated PONG was received before the deadline |
-| `TIMEOUT` | PING was submitted to the local UART adapter, but no valid PONG completed the measurement before its deadline |
+| `SUCCESS` | A correctly correlated measurement response (PONG or compact ACK) was received before the deadline |
+| `TIMEOUT` | PING was submitted to the local UART adapter, but no valid measurement response completed the measurement before its deadline |
 | `TX_REJECTED` | The local AFP node did not admit the measurement DATA (capacity/address/length conditions) |
 | `TX_ERROR` | Local submission failed, a queued measurement expired, or the deadline elapsed before any submission |
 
-Displayed success rate is `SUCCESS / (SUCCESS + TIMEOUT)`. Local `TX_REJECTED` and `TX_ERROR` are recorded separately and excluded from that denominator. Zero completed submitted measurements gives an unknown rate, not 0%. This is an end-to-end host-observed exchange rate; it is not a PHY packet delivery ratio. A timeout alone cannot identify whether PING, PONG or processing was lost.
+Displayed success rate is `SUCCESS / (SUCCESS + TIMEOUT)`. Local `TX_REJECTED` and `TX_ERROR` are recorded separately and excluded from that denominator. Zero completed submitted measurements gives an unknown rate, not 0%. This is an end-to-end host-observed exchange rate; it is not a PHY packet delivery ratio. A timeout alone cannot identify whether the request, response or processing was lost.
 
 `tx_submitted=1` means the adapter accepted the complete local UART write. It does not establish RF start, RF completion, channel clearance or peer reception. `ping_acked=1` means the mobile observed the matching AFP ACK before finalizing that sample. An ACK arriving after the sample is finalized can appear in the event log without retrospectively changing its CSV row.
 
@@ -121,9 +134,9 @@ Each new session uses a nonzero random 32-bit ID and a previously unused directo
 
 `utc` is the GNSS RMC **fix timestamp** of the captured snapshot. It is not an interpolated timestamp of the host request or file write. It stays blank when unavailable or stale. `fix_age_ms` records the snapshot's RMC age. Location and UTC are tied to the same parsed RMC; an invalid fix clears old coordinates. Altitude and satellite count come from independently aged GGA observations, and speed has its own validity. Altitude is NMEA GGA mean sea level in metres, not ellipsoid height.
 
-Survey rows capture the GNSS snapshot when the host creates a PING request. Queuing and the separately paced PONG mean actual uplink/downlink reception can occur later and at different positions on a moving bicycle. Use `elapsed_ms`, `completed_elapsed_ms`, the event log and independent track when aligning observations; do not assume both RSSI readings occurred at the row's exact coordinate.
+Survey rows capture the GNSS snapshot when the host creates a PING request. Queuing and the response delay (including the separately paced PONG in legacy mode) mean actual uplink/downlink reception can occur later and at different positions on a moving bicycle. Use `elapsed_ms`, `completed_elapsed_ms`, the event log and independent track when aligning observations; do not assume both RSSI readings occurred at the row's exact coordinate.
 
-`rtt_ms` is the local monotonic interval from request creation to the accepted PONG. It includes local queueing, ACK/PONG scheduling, radio delays and peer processing; it is not a propagation-time measurement. There is no RTT on a failed sample.
+`rtt_ms` is the local monotonic interval from request creation to the accepted measurement response. It includes local queueing, response scheduling, radio delays and peer processing; it is not a propagation-time measurement. There is no RTT on a failed sample.
 
 ### `survey.csv`
 
@@ -138,13 +151,13 @@ utc,elapsed_ms,node_id,peer_id,seq,lat,lon,alt_m,speed_kmh,satellites,gnss_valid
 | `lat`, `lon` | Decimal degrees from a valid RMC position, 7 decimal places; formatting is not an accuracy claim |
 | `alt_m`, `speed_kmh`, `satellites` | Individually valid GNSS fields, otherwise empty |
 | `gnss_valid`, `fix_age_ms` | Location validity (0/1) and RMC age; not a validity flag for all GNSS fields |
-| `uplink_rssi_dbm` | Fixed node's RSSI of this PING, returned in PONG |
-| `downlink_rssi_dbm` | Mobile node's RSSI of this PONG |
+| `uplink_rssi_dbm` | Fixed node's RSSI of this PING, returned in PONG or compact ACK |
+| `downlink_rssi_dbm` | Mobile node's RSSI of the measurement response |
 | `rtt_ms`, `result` | Host round trip and one of the four results above |
 | `tx_submitted`, `ping_acked` | Host submission and observed PING ACK flags (0/1) |
 | `utc_valid`, `alt_valid`, `speed_valid` | Explicit validity of those fields (0/1) |
 
-The two RSSI fields are independently optional even on SUCCESS. When no valid PONG arrives, uplink RSSI is unknowable to the mobile and remains empty. An RSSI reported on the PING's ACK is not substituted for PONG RSSI.
+The two RSSI fields are independently optional even on SUCCESS. When no valid measurement response arrives, uplink RSSI is unavailable and remains empty. In legacy mode the empty PING ACK does not substitute for PONG RSSI. In compact mode a valid ACK_SURVEY is the measurement response.
 
 ### `track.csv`
 
@@ -164,12 +177,12 @@ Application events are `session_start`, `stop_requested`, `session_end`, `marker
 
 ### `session.json` and durability
 
-Schema is `afp-field-survey-1`. Metadata records firmware revision, session/node IDs, monotonic start, sampling/deadline/freshness settings, radio UART/channel/mode/readable registers, and the semantics of UTC/RTT/success rate. Profile provenance is `esp32_nvs_readback`; `saved_readback_present` reflects the local copy while `live_radio_configuration_verified` is always false. It explicitly records `rf_completion_observable: false` and `power_loss_durability_guaranteed: false`.
+Schema is `afp-field-survey-1`. Metadata records firmware revision, `survey_mode` (`compact_ack` or `legacy_pong`), session/node IDs, monotonic start, sampling/deadline/freshness settings, radio UART/channel/mode/readable registers, and the semantics of UTC/RTT/success rate. Profile provenance is `esp32_nvs_readback`; `saved_readback_present` reflects the local copy while `live_radio_configuration_verified` is always false. It explicitly records `rf_completion_observable: false` and `power_loss_durability_guaranteed: false`.
 
 The logger flushes roughly once a second and at an orderly stop, checks reported short writes/write errors, and uses bounded 640-byte CSV rows. It creates fresh files, does not recover an interrupted session, and cannot promise media durability if power is removed or a card fails without reporting an error. An SD error cancels recording and prevents new survey requests instead of continuing with a misleading REC indicator.
 
 ## Verification boundary
 
-Native tests exercise the portable codec against the existing Python codec, queue/ACK/correlation behavior, 5-second paced exchanges, loss/local failure distinctions, long-run bounded state, E220 framing/readback, and the real TinyGPSPlus 1.0.3 parser. Board/SD/display/keyboard IO is mocked for host tests. The entire fixed/mobile sketches and diagnostics also compile with the pinned ESP32 toolchain.
+Native tests exercise the portable codec against the existing Python codec, queue/ACK/correlation behavior, 5-second paced exchanges, loss/local failure distinctions, long-run bounded state, E220 framing/readback, and the real TinyGPSPlus 1.0.3 parser. Board/SD/display/keyboard IO is mocked for host tests. The v0.1.0 fixed/mobile sketches and diagnostics were compiled with the pinned ESP32 toolchain. The v0.2 host tests preserve the four-packet tests and exercise the compact two-packet UART exchange, 60 consecutive scheduled measurements in a 10-minute synthetic test, duplicates, missing reply/recovery, missing RSSI and wrong/legacy ACK rejection. v0.2 ESP32 builds and real RF validation are still pending.
 
 Tests do not establish actual RF reception, battery operation, GNSS antenna performance, display visibility, speaker operation, storage latency or power-loss behavior. The reproducible commands are in the [firmware guide](README.md#開発検証), and the current observed software evidence is recorded in [validation](../docs/validation.md).

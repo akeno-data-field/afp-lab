@@ -258,7 +258,7 @@ void CardputerUi::render(const survey::SurveyEngine& engine,
   else {
     const survey::LinkState link = engine.linkState();
     footer = link == survey::LinkState::Up ? "LINK OK       TAB view" :
-        (link == survey::LinkState::Down ? "NO PONG       TAB view" : "WAIT LINK     TAB view");
+        (link == survey::LinkState::Down ? "NO REPLY      TAB view" : "WAIT LINK     TAB view");
     color = link == survey::LinkState::Up ? up : amber;
   }
   // Limit to screen width; the complete diagnostic remains in Serial/events.

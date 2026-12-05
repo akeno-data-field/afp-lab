@@ -48,6 +48,7 @@ void setup() {
   readyAtMs = afp::board::nowMs() + 1000;
   ready = true;
   Serial.println("ms,seq,result,uplink_rssi_dbm,downlink_rssi_dbm,rtt_ms,ping_acked");
+  Serial.println(afp::board::kCompactSurvey ? "COMPACT ACK (2 packets)" : "LEGACY (4 packets)");
   Serial.println("Automatic two-node test; S stops, R starts another session.");
 }
 

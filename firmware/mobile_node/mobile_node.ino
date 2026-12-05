@@ -71,6 +71,7 @@ void startSession(uint64_t now) {
   info.radioChannel = radioProfile.channel();
   memcpy(info.radioRegisters, radioProfile.raw, sizeof(info.radioRegisters));
   info.firmwareRevision = afp::board::kFirmwareVersion;
+  info.compactAck = afp::board::kCompactSurvey;
   if (!logger.beginSession(info, now)) { message = logger.error(); return; }
   if (!survey->start(now, info.sessionId)) {
     logger.close(now); message = "SURVEY BUSY"; return;
@@ -131,7 +132,7 @@ void loop() {
       survey->requestStop(); stopping = true; message = logger.error();
     }
     // Finish the outstanding observation and allow its queued final ACK to
-    // leave. A failed/missing AFP ACK does not invalidate a received PONG.
+    // leave in legacy mode; compact responses do not require a final ACK.
     if (survey->stopped() && node->queued() == 0 && now >= txGuardUntilMs) {
       const bool wasHealthy = logger.healthy();
       if (wasHealthy) logger.logEvent("session_end", now, latestFix);

@@ -46,6 +46,7 @@ struct SessionInfo {
   uint32_t intervalMs, responseTimeoutMs, maxFixAgeMs;
   uint32_t radioUartBaud, radioTxGuardMs;
   bool radioSettingsVerified, radioRssiEnabled, radioFixedMode;
+  bool compactAck;
   uint8_t radioChannel, radioRegisters[8];
   const char* firmwareRevision;
   SessionInfo();

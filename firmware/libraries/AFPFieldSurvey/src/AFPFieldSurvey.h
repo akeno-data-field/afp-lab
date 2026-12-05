@@ -9,6 +9,10 @@ static const uint8_t kAppId = 1;
 static const uint8_t kAppVersion = 1;
 static const uint8_t kPing = 1;
 static const uint8_t kPong = 2;
+// Distinct request/response types prevent an old empty ACK from being
+// mistaken for a successful compact survey.
+static const uint8_t kPingCompact = 3;
+static const uint8_t kAckSurvey = 4;
 static const size_t kPingBytes = 11;
 static const size_t kPongBytes = 14;
 
@@ -56,6 +60,7 @@ struct SurveyConfig {
   uint32_t intervalMs;
   uint32_t responseTimeoutMs;
   uint32_t maxFixAgeMs;
+  bool compactAck;  // Default false for existing host tests/clients.
   SurveyConfig();
 };
 
@@ -89,6 +94,7 @@ class SurveyEngine : public NodeListener {
   const Sample* history(size_t index) const;
   Statistics recentStatistics(uint64_t nowMs, uint32_t windowMs = 300000) const;
   void onData(const Packet& packet, const RxMetadata& metadata) override;
+  void onAck(const Packet& packet, const RxMetadata& metadata) override;
   void onNodeEvent(const NodeEvent& event) override;
 
  private:
@@ -105,11 +111,13 @@ class SurveyEngine : public NodeListener {
   size_t historyCount_, historyNext_;
   void beginMeasurement(uint64_t nowMs, const GnssFix& fix);
   void complete(Result result, uint64_t nowMs);
+  void acceptResponse(const Packet& packet, const RxMetadata& metadata);
 };
 
 class Responder : public NodeListener {
  public:
   Responder(Node& node, uint16_t peerId, NodeListener* diagnostics = 0);
+  size_t ackPayload(const Packet&, const RxMetadata&, uint8_t*, size_t) override;
   void onData(const Packet& packet, const RxMetadata& metadata) override;
   void onNodeEvent(const NodeEvent& event) override;
  private:
