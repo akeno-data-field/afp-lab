@@ -13,6 +13,8 @@ python -m afp_lab.lab --collect experiments/demo/traces/01 experiments/demo/trac
 
 Open `index.html` in the output directory if needed. Each run saves `experiments.json`, the self-contained HTML and, for simulation, `traces/NN/manifest.json`, node plans and JSONL streams. Use a fresh `--out` directory to preserve earlier runs; reuse overwrites known report files. The report's internal engine version remains 0.6.0 because v0.7 adds planning coverage, not a changed packet engine.
 
+The usual Python test and startup commands remain unchanged. Developers with Node.js can optionally run `node --test tests/web/planner_state.test.cjs tests/web/planner_evaluation.test.cjs tests/web/planner_session.test.cjs` to check planner state. This adds no runtime dependency or frontend build step.
+
 ## 2. Radio Field Research (map)
 
 ```sh
@@ -25,9 +27,96 @@ Stop with Ctrl+C. If port 8765 is occupied, stop the previous server or add `--p
 python -m afp_lab.planner --config private/my-field.json --cache dem-cache --open
 ```
 
-Create the private directory and place your own field file there first. Without `--config`, `configs/geography/catalog.json` selects the example. To start another field, select 新規フィールド, edit the origin and choose nodes. 地図の表示中心 is not the calculation origin. Add nodes with ＋端末, edit antenna height and apply with 入力を反映. Choose a base and message timing for pairwise experiments, then 地形を取得して実験. Field JSON is the editable configuration, not a measured dataset.
+Create the private directory and place your own field file there first. Without `--config`, `configs/geography/catalog.json` selects the example. The main view is the real map with one equipment editor alongside it, or below it on narrow screens.
 
-Coverage Map: select a source, 3 km radius, 200 m spacing and 1.5 m receiving antenna height to start. Press 到達マップを計算. Click a cell for the modeled path profile and RSSI. Change 安定目安 or opacity without recomputing. Green >= stable margin, light green >= half stable margin, yellow >= 0 dB, red below threshold; gray means unknown or source location. The default stable margin is 10 dB. These are thresholds, not confidence intervals. Changing source or physical calculation conditions invalidates the overlay. Adding other nodes does not. Save Field JSON separately from the coverage result. The result is automatically stored under `experiments/planner/coverage/<run-id>/coverage.json`. Saved result overlays cannot yet be opened directly; recompute with the saved configuration.
+### Place and edit equipment
+
+1. Choose **＋ 観測端末**, **＋ 中継候補**, or **＋ 収集拠点**, then click the location on the map. Esc or 配置をキャンセル cancels placement. A new sensor has provisional demand of 32 B every 300 seconds; review it. Radio profiles start unselected.
+2. Select a map marker or use **編集する機器**. Edit its name, height, role, compatible profiles and demand in the inspector. **設定・ツール → 機器を一覧で編集** opens the full equipment table over the same data. Existing Field nodes are not automatically assigned roles or radio profiles. Selecting equipment does not change a coverage source; **この機器から届く範囲を見る** is the explicit action for using that equipment as the source.
+3. Use **地図上で移動**, then click the new location. Coordinates and the independent legacy channel/relay settings remain in the expandable details. **削除** removes the equipment and its observation requirement; **元に戻す** restores them together. The equipment editor keeps up to 40 actions. Adopting a comparison is one undoable action, including its equipment, operating settings and results. Opening another Field/workspace or starting a new Field begins a new history.
+4. For demand-free observation/relay nodes, choose **この配置案で使う** independently from **設置する・しないを比較する**. A newly placed relay candidate is initially unused in the current plan and selected for comparison. Required data sources and collectors cannot be excluded. Removing a comparison check does not install or disable the node.
+5. Use **作業を保存／作業を開く** in the toolbar to retain equipment, comparison choices, operating conditions and saved-result references. The detailed **通信網Field JSONを保存** exports CLI-compatible editable input. See [saving and reopening](#save-and-reopen-a-workspace) below for the distinction.
+
+### Check the current placement and repair a problem
+
+1. Set the equipment's roles, compatible profiles and actual data demand, then press **配置を確認**. To try an example, open `configs/network_planning/example-field.json` with **作業を開く**; its six sites are illustrative. Missing settings are listed before calculation. Select an item to reach the equipment or evaluation condition that needs attention.
+2. Read **現在の配置** below the map. It shows how many data sources have a predicted path to a collector at the configured minimum margin. This checks only equipment included in the current plan; unused comparison candidates are not installed automatically. It does not change the layout, demand or margin, optimize the network, or adopt an operating route.
+3. Select a problem below the summary. The corresponding map marker and inspector show its context. Use **地図で位置を変える**, **設置高さを見直す**, or **対応する通信方式を見直す**. A valid edit is reflected on the map immediately; the context message distinguishes that change from the connection result, which waits for **配置を確認**. For insufficient margin or no compatible route, **中継を置いて試す（現在案で使用）** places a relay that is included in the current plan; select its profiles before checking. Ordinary **＋ 中継候補** still starts unused. Missing terrain instead links to evaluation conditions. A diagnostic dashed path explains a problem; it is not an eligible or best route.
+4. Use **経路・接続を調べる** to open the current report's source/route selectors and link details. A source-specific problem action selects that source. Select **地形断面** for a known hop to inspect its saved conditions against the DEM cache. **接続評価の条件** opens the minimum margin and radio-profile settings separately from the equipment table. **地図へ戻る** closes the tool pane while retaining the working conditions.
+
+| Summary | Meaning |
+| --- | --- |
+| 接続見込み | At least one complete route meets the specified margin on every hop. This is an uncalibrated prediction. |
+| 地形情報不足 | Missing terrain prevents a decision; this is not a failed or successful connection. |
+| 余裕不足 | Compatible paths exist, but none meets the configured margin on every hop. |
+| 互換経路なし | No path is possible with the declared compatible profiles and forwarding roles. |
+
+Equipment remains editable when no route is found, settings are incomplete or a request fails. The summary distinguishes unconfirmed, checking, current, changed/recheck-needed and error states. Changes to evaluated positions, heights, current-plan membership, roles, profiles, demand or calculation conditions clear old routes and downstream results from the current view. A name-only change, selection or display change preserves them. **前の結果（確認時の配置）** retains the most recent valid report with its frozen equipment table and **前の結果JSONを保存**; it is not overlaid on the edited map. Undo can restore a completed result saved with the matching earlier state. Ordinary Field loading begins a new evaluation context; a workspace can additionally reconnect verified saved references.
+
+During this connectivity request, editing, **作業を開く** and **元に戻す** remain available. If evaluation inputs change, its pending response is not applied to the new layout, even if undo returns to the old values. This is distinct from restoring an already completed result. The server still completes the original request; **配置を確認** and competing calculations become available after it finishes. There is no need to wait in order to repair the equipment.
+
+### Continue to communication load or time evaluation
+
+Connectivity does not evaluate capacity or delivery over time. Their separate status begins as **未評価**. From a current connection report, choose **通信量・容量を確認**. This explicit evaluation action opens only the flow/capacity tool and computes missing accounting results from the frozen report, without recalculating terrain. If no assignment exists, candidate 1 for each source is provisionally selected; an existing assignment, including deliberately unassigned sources, is retained. Inspect and change those choices before interpreting the aggregate load. Unassigned demand, missing capacity models and unapplied model edits are not a successful all-source result.
+
+After a capacity result is available, **時間の評価へ** opens a separate pane containing the duration, timing settings and temporal results. Review them and use that panel's run button to execute the temporal simulation; opening it does not run it or open the flow, connection or optimization tools. The main summary then distinguishes delivered, pending and unassigned samples. Closing a tool does not cancel a calculation already underway, and its completion does not reopen the closed tool. Detailed model assumptions and limits remain in [network planning](network-planning.md).
+
+### Compare, preview and adopt a design
+
+1. Open **案を比べる** next to **配置を確認**. **比較条件を決める** or **段階設計を続ける** opens the existing six-stage process. Review requirements and optional equipment, evaluate connectivity, retain layouts, compare routes/capacity, and evaluate timing. Each stage uses the choices retained from the previous one. See [Interactive Network Design](network-planning.md#interactive-network-design-human-guided-stages) for the search limits and model assumptions.
+2. After time evaluation, return to the comparison panel. Its representative cards come from the evaluated candidates. They show equipment added or removed relative to the working plan, collected samples, maximum delay and airtime; **経路・条件・詳しい指標** expands routes, reservation, margin and unmet conditions. Labels sharing the same candidate are combined. **全案・段階別の判断を開く** returns to the complete stage results and decisions. A diagnostic card is available for inspection when conditions are not met; it cannot be adopted.
+3. Choose **地図で比較** on a card. The map shows the saved candidate geometry and selected routes, with a **比較案をプレビュー中** banner. This is read-only: selecting a card does not change working equipment, installation choices or operating settings. **作業中の案に戻る** restores the working view. If the conditions have since changed, the banner explicitly identifies the saved conditions and adoption is disabled; use **保存時の条件で設計を開く** to deliberately return to that design, or leave the preview and compare the current conditions again.
+4. Choose **この案を採用** only after inspecting a candidate that meets the model conditions and belongs to the current comparison conditions. Adoption applies its equipment subset, exact route assignment, capacity model and temporal settings together. Unused equipment remains registered for later work. A single **元に戻す** restores the pre-adoption working state and its matching completed results. Adopted timing metrics come from the saved stage; run the existing temporal evaluation if you need the full sample/frame timeline.
+
+The panel reports how many candidates were evaluated, left unevaluated and met the specified model conditions. It does not claim that an untested candidate is impossible or that a computed choice is field-proven. Previewing a saved candidate does not recalculate terrain or save a newly adopted run.
+
+### Save and reopen a workspace
+
+**作業を保存** downloads `afp-planner-workspace-v1`. It contains the editable Field, current-plan and optional-candidate IDs, selected equipment, route choices, capacity model/draft, temporal settings, and comparison progress/checkpoint references. It also records the current evaluation's run ID and server-generated fingerprint when available. It does not embed every result, temporal trace or the undo stack.
+
+**作業を開く** identifies the file type before applying it:
+
+| File | Behavior |
+| --- | --- |
+| Workspace (`afp-planner-workspace-v1`) | Restore editable equipment and conditions, then verify saved evaluation and stage references on the local server. Only matching results become current. |
+| Field JSON | Restore registered/current/unused equipment and available comparison metadata. Start unconfirmed; do not invent an evaluation. |
+| Design workflow (`afp-network-design-workflow-v1`) | Reopen the existing stage workflow through its saved local artifacts and frozen original inputs. |
+| Network result (`afp-network-plan-v1`) | Inspect a read-only historical result preview. It does not replace the working Field or become a current checked result merely because it was imported. |
+
+Saved references require the matching `experiments/planner/network/<run-id>/` artifacts. If they are missing on another PC or cannot be verified, the workspace's Field and conditions still open for editing, while evaluation remains unconfirmed. Recheck the placement or rebuild the comparison. A workspace file alone is not a portable archive of all computed evidence.
+
+For CLI use, open **接続評価の条件** and choose **通信網Field JSONを保存**. That Field includes current equipment plus metadata for unused candidates; `--config` continues to take this Field format, not the workspace envelope. For example, `python -m afp_lab.network_plan --config PATH --out experiments/network-plan-new.json` evaluates its current equipment. Keep frozen network/flow/capacity/time reports and workflow JSON for their existing replay tools. Saved files may contain private coordinates; no anonymization or public upload is performed. The [architecture contract](architecture.md#planner-workspace-persistence-and-comparison) describes validation and restoration.
+
+### Open a purpose-specific tool
+
+**設定・ツール** opens the compact **目的別の設定・ツール** catalog. Choosing a purpose replaces the catalog with one tool pane below the same map. Its heading explains the target equipment or current-plan conditions; **地図へ戻る** closes it. Controls and input drafts are retained when switching tools. The map's **地図の表示** controls change existing layers without opening all evaluations.
+
+| What to inspect or change | Entry point |
+| --- | --- |
+| A source's route, per-hop margin and terrain | **経路・接続を調べる** in the current-result area or a source-specific problem action. |
+| Minimum margin and radio-profile assumptions | **接続評価の条件**; the **通信条件／機器の用途・通信方式** buttons switch the setting section. |
+| Roles, compatible profiles and demands for all registered equipment | **設定・ツール → 機器を一覧で編集**. Position, height and deletion remain in the map's equipment inspector. |
+| Aggregate communication load and capacity | **通信量・容量を確認**, after a current connection evaluation. |
+| Delay, backlog and transmission timing | **時間の評価へ**, after a capacity result. |
+| Coverage around equipment | **この機器から届く範囲を見る** in the selected-equipment inspector, or **機器から届く範囲を見る** in the catalog. |
+| LoRa Field Survey observations and predictions | **実測と予測** in the header, or **実測と予測を比べる** in the catalog. |
+| Equipment-installation alternatives and earlier design choices | **案を比べる**, then the stage controls; **段階別の判断を開く** in the catalog opens the same workflow. |
+| Field name, map or geographic origin | **設定・ツール → フィールド・地図の設定**. |
+| Shared LoRa assumptions, packet experiments or bounded fixed-layout optimization | The catalog's **研究用の評価・従来の通信実験** section. |
+
+**フィールド・地図の設定** includes **新規フィールド** and the calculation origin. The map's display center is not the calculation origin. **LoRa予測の条件** edits the shared propagation assumptions; the profile-step distance also affects network terrain calculations. **従来のLoRa通信実験** retains its own base, message timing and **地形を取得して実験**. Setting a network role does not change the independent channel/relay controls. **経路・送信条件だけを比較** opens the existing bounded optimizer for a fixed current equipment layout; the staged **案を比べる** process also compares installation choices.
+
+### Inspect coverage and LoRa measurements
+
+The shared coverage pane has two explicit modes. Merely opening it, switching modes or choosing input settings does not launch a calculation. The source is changed only by the explicit equipment action or source selector, not by ordinary marker selection. Input context and the saved result's source, coordinates and grid are shown separately.
+
+**通信方式を選んで見る・比べる** uses explicit radio profiles. Choose **一つの方式で見る** or **方式を選んで比べる**, then choose the actual profile or profiles to calculate. The profile ID, settings and evidence/source remain visible; an ESP-NOW choice is not a relabelled LoRa calculation. Select the source and grid (for example, 1,000 m radius, 50 m spacing and 1.5 m receiving height), then use the calculate button. Each selected profile uses the same grid. Existing profile JSON remains editable, and switching between single-profile and comparison modes retains their choices. Built-in profiles are uncalibrated hypotheses.
+
+Use **比較JSONを開く** for a prior `afp-radio-comparison-v1` CLI or GUI report. It retains its frozen source and conditions rather than adopting the currently selected equipment. Choose one computed profile or **比較：基準以上の方式数** for display; the latter counts profiles meeting the common margin and marks a cell unknown when any selected profile is unknown. Adjust **比較マージン** without recalculating. Click a cell for RSSI, sensitivity, margin and a selectable terrain section. Restoring the section requires matching cached DEM tiles; a missing or changed cache leaves the saved map usable but the section unavailable. **比較JSONを保存** exports the frozen report, not just display settings. Computed reports are stored in `experiments/planner/radio-comparison/<run-id>/comparison.json`.
+
+**LoRa実測と同じ条件で見る** keeps the existing LoRa coverage and directional-power semantics. Select the source, radius (for example, 3 km), grid spacing (200 m) and receiving antenna height (1.5 m), then press **到達マップを計算**. Click a cell for its modeled path profile and RSSI. **安定目安** and opacity change the display without recalculation: green is at least the stable margin, light green at least half that margin, yellow at least 0 dB, red below 0 dB, and gray unknown or the source location. The default stable margin is 10 dB; these are classification thresholds, not confidence intervals. Changing the source or physical calculation conditions invalidates that overlay; adding other nodes does not. Results are stored in `experiments/planner/coverage/<run-id>/coverage.json`. Save the editable Field separately. Legacy single-radio result overlays cannot yet be opened directly; recompute with the saved configuration.
+
+**実測と予測** opens only **実測と予測を比べる / LoRa Field Survey**. It accepts the existing LoRa survey ZIP workflow; it does not import ESP-NOW CSV or automatically calibrate a radio model. Applying a saved experiment's conditions can lead to the LoRa coverage mode, but **到達マップを計算** still explicitly starts the prediction. Keep the measured direction, equipment and conditions comparable when interpreting differences. See [network planning](network-planning.md) for the distinct prediction and measurement contracts.
 
 The default 5 km/200 m grid contains 1,961 centers (1,960 nonzero-distance links). The 15 km radius is available for wide-area coverage; selecting it sets grid spacing to 500 m. With 500 m spacing and a 10 m profile step, it contains 2,821 centers and approximately 2.82 million profile samples. Physical source nodes remain within the field origin +/-15 km per axis; virtual coverage receivers may extend beyond that boundary. The point-to-point model, field origin and computation limits are unchanged. If the computation limit is reached, reduce radius, increase grid spacing or increase profile step. If the cache is missing/corrupt, use online mode or correct the cache. Do not expose the local HTTP service publicly; it is designed for one local user, not a multi-user web service.
 
@@ -41,4 +130,4 @@ python -m afp_lab.terrain configs/geography/akeno.json --cache dem-cache --offli
 
 A frozen prepared scenario needs no network during `python -m afp_lab.lab`. `--offline` requires all necessary cached DEM tiles (including known unavailable tiles); the planner's browser background may still fetch map tiles. Use the same cache for inspecting a coverage profile. The project does not distribute GSI tiles. See [data notes](data-and-privacy.md).
 
-日本語の詳細な画面操作は [v0.7の原ガイド](history/README-v0.7.md) と [v0.6のField Configガイド](history/README-v0.6.md) にあります。旧版のパスや当時の検証状況は歴史資料として残しています。現在の起動方法と確認状況は本ガイド・[Validation](validation.md)を優先してください。
+現在の画面は、[日本語README](../README.ja.md)の「すぐ試す」と本ガイドの「配置を確認」から始めてください。[v0.7の原ガイド](history/README-v0.7.md) と [v0.6のField Configガイド](history/README-v0.6.md) は歴史資料として残しており、旧画面・旧パスの説明を含みます。現在の起動方法と確認状況は本ガイド・[Validation](validation.md)を優先してください。
