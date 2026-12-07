@@ -1,10 +1,14 @@
-# AFP Lab
+# AFP Lab — Wireless Network Design & Optimization
+
+*Design, simulate, measure, and optimize real-world wireless data networks.*
 
 [日本語](README.ja.md) · [Akeno Data Experimental Field](https://akeno-data-field.kenkoichiban.jp/) · [MIT License](LICENSE)
 
 **Start with what we want to know, not with technology.**
 
-AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying local communication infrastructure, low-power radio communication, terrain-aware radio coverage and field engineering. It originated in the Akeno Data Experimental Field in Hokuto, Yamanashi, Japan. Our goal is to make local observation and analysis accessible and explore communication between people through shared infrastructure, without promoting a particular radio protocol. Existing technologies should be used when they satisfy the requirements; independent development is an option when a concrete gap or learning objective has been identified.
+AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying local communication infrastructure, low-power radio communication, terrain-aware radio coverage and field engineering. It originated in the Akeno Data Experimental Field in Hokuto, Yamanashi, Japan, which serves as a real-world reference field. Our goal is to make local observation and analysis accessible and explore communication between people through shared infrastructure, without promoting a particular radio protocol. Existing technologies should be used when they satisfy the requirements; independent development is an option when a concrete gap or learning objective has been identified.
+
+Our development direction is to help individuals and small organizations design practical networks from their observation and communication needs, compare feasible radio and placement alternatives, and improve predictions through field measurements. See [network planning and AI-friendly development](docs/network-planning.md) for the current scope, interfaces and next steps.
 
 ## Research areas
 

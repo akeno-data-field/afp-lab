@@ -8,6 +8,8 @@ Repository-wide guidance for AI-assisted development and documentation in AFP La
 - Prefer small, reproducible experiments. Preserve working baselines and keep the next experiment easy to perform.
 - Distinguish research goals, proposed designs, implemented capabilities, and measured results. Do not present assumptions or predictions as verified results.
 
+- Design for both people and AI-assisted use: keep machine-readable inputs/outputs, documented units and provenance, callable interfaces, examples and tests; show feasible alternatives and their limits rather than forcing an unexplained optimum. See [network planning](docs/network-planning.md).
+
 ## Documentation maintenance
 
 - **Integrate, do not append.** Read the whole affected document and related documents before editing. Incorporate new decisions into the appropriate existing sections, tables and diagrams. Remove superseded or redundant text; reorganize when necessary.

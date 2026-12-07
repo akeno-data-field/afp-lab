@@ -1,10 +1,14 @@
-# AFP Lab
+# AFP Lab — Wireless Network Design & Optimization
+
+*Design, simulate, measure, and optimize real-world wireless data networks.*
 
 [English](README.md) · [明野データ実験フィールド](https://akeno-data-field.kenkoichiban.jp/) · [MITライセンス](LICENSE)
 
 **技術ではなく、知りたいことから始める。**
 
 AFP Lab（AKENO Field Protocol Lab）は、地域の通信インフラを自分たちで構築し、環境観測や人と人との通信に活用するため、無線通信・電波伝搬・設備設計を研究するオープンな実験基盤です。山梨県北杜市明野での活動を起点としますが、特定の地域や通信方式の普及を目的にしません。既存技術で十分なら活用し、課題や学習目的が明確になったときに独自技術を研究します。
+
+今後は、個人や中小企業が観測・通信の目的から出発し、通信方式や配置の選択肢を比較し、実測を通じて予測を改善できる設計ツールへ発展させます。明野はその実践・検証を行うリファレンスフィールドです。現在の機能、今後の設計計画とAIフレンドリーな開発方針は[通信網設計・最適化](docs/network-planning.md)を参照してください。
 
 ## 本体プロジェクト：明野データ実験フィールド
 

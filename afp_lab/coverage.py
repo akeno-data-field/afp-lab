@@ -4,6 +4,7 @@ Grid cells are point predictions at cell centres, not measured coverage.
 import math
 from .field_config import check_field
 from .terrain import number, xy, latlon, path_model, propagation_settings, link_profile
+from .radio_profiles import validate_profile
 
 MAX_RADIUS_M=15000
 MAX_SOURCE_OFFSET_M=15000
@@ -21,7 +22,11 @@ def plan(raw,request):
     node=next((n for n in raw['nodes'] if n['id']==ident),None)
     if node is None: raise ValueError('Coverage source node not found')
     g=raw['geography']; lat0=g['origin_lat'];lon0=g['origin_lon']
-    settings=propagation_settings(g); step=number(g.get('profile_step_m',10),'profile_step_m',5,100)
+    profile=validate_profile(request['radio_profile']) if 'radio_profile' in request else None
+    if profile is not None and 'directional_power' in request:
+        raise ValueError('Explicit radio profiles do not support legacy directional_power')
+    settings=dict(profile['settings']) if profile is not None else propagation_settings(g)
+    step=number(g.get('profile_step_m',10),'profile_step_m',5,100)
     radius=number(request.get('radius_m',5000),'radius_m',100,MAX_RADIUS_M)
     spacing=number(request.get('spacing_m',200),'spacing_m',50,500)
     if spacing>radius: raise ValueError('Grid spacing must not exceed radius')
@@ -53,6 +58,8 @@ def plan(raw,request):
                 source=dict(id=ident,label=str(node.get('label',f'N{ident}')),lat=node['lat'],lon=node['lon'],x=x,y=y,antenna_m=number(node.get('antenna_m',2),'antenna_m',.1,100)),
                 radius_m=radius,spacing_m=spacing,receiver_antenna_m=height,stable_margin_db=stable,
                 size=size,center_index=n,cell_count=count,profile_sample_count=samples)
+    if profile is not None:
+        p['radio_profile']=profile
     if 'directional_power' in request:
         tx=request['directional_power']
         if not isinstance(tx,dict) or set(tx)!={'up','down'}:raise ValueError('Invalid directional TX settings')
