@@ -1,0 +1,41 @@
+[
+  {
+    "id": "lora-jp-hypothesis",
+    "technology": "lora",
+    "status": "hypothesis",
+    "source": "Existing Akeno field settings; not a calibrated E220 profile.",
+    "settings": {
+      "frequency_mhz": 923,
+      "tx_dbm": 13,
+      "sensitivity_dbm": -120,
+      "extra_loss_db": 15,
+      "antenna_gain_db": 0
+    }
+  },
+  {
+    "id": "esp-now-hypothesis",
+    "technology": "esp_now",
+    "status": "hypothesis",
+    "source": "Illustrative 1 Mbps link budget. TX, sensitivity, gain and loss are assumptions, not ATOM Lite measurements. ESP-NOW default rate: https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/network/esp_now.html",
+    "settings": {
+      "frequency_mhz": 2412,
+      "tx_dbm": 13,
+      "sensitivity_dbm": -97,
+      "extra_loss_db": 15,
+      "antenna_gain_db": 0
+    }
+  },
+  {
+    "id": "esp-now-lr-hypothesis",
+    "technology": "esp_now_lr",
+    "status": "hypothesis",
+    "source": "Illustrative 4 dB sensitivity improvement over the ESP-NOW hypothesis; same TX and extra loss to isolate the assumption. See https://docs.espressif.com/projects/esp-idf/en/v4.4/esp32/api-guides/wifi.html. Not an ATOM Lite measurement.",
+    "settings": {
+      "frequency_mhz": 2412,
+      "tx_dbm": 13,
+      "sensitivity_dbm": -101,
+      "extra_loss_db": 15,
+      "antenna_gain_db": 0
+    }
+  }
+]

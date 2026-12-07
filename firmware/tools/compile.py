@@ -11,6 +11,7 @@ TARGETS = {
     "fixed": (ATOM, "fixed_node"),
     "atom-survey": (ATOM, "examples/AtomLoopbackTest"),
     "atom-survey-lite": (ATOM, "examples/AtomSurveyLite"),
+    "atom-espnow-survey": (ATOM, "examples/AtomEspNowSurvey"),
     "config-atom": (ATOM, "examples/E220ReadConfig"),
     "mobile": (CARDPUTER, "mobile_node"),
     "config-cardputer": (CARDPUTER, "examples/E220ReadConfig"),

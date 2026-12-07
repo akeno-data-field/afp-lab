@@ -13,6 +13,8 @@ from .providers import MAP_PROVIDERS, DEM_PROVIDERS, provider_ids, create_dem
 
 from .paths import ROOT, WEB_ROOT
 from .observation_api import handle as handle_observation
+from .radio_planner_api import RADIO_ROUTES, default_profiles, handle as handle_radio_comparison
+from .network_planner_api import NETWORK_ROUTES, handle as handle_network_plan
 OBS_ROUTES = ('/api/observation/preview','/api/observation/import','/api/observation/profile','/api/observation/compare','/api/observation/list','/api/observation/open')
 LIMIT = 256_000
 OBS_LIMIT = 12_000_000
@@ -104,6 +106,12 @@ class Handler(BaseHTTPRequestHandler):
         p=urlsplit(self.path).path
         if p=='/': return self._send(200,(WEB_ROOT/'planner.html').read_bytes(),'text/html; charset=utf-8')
         if p=='/observation.js': return self._send(200,(WEB_ROOT/'observation.js').read_bytes(),'text/javascript; charset=utf-8')
+        if p=='/multi_radio.js': return self._send(200,(WEB_ROOT/'multi_radio.js').read_bytes(),'text/javascript; charset=utf-8')
+        if p=='/network_planner.js': return self._send(200,(WEB_ROOT/'network_planner.js').read_bytes(),'text/javascript; charset=utf-8')
+        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js'):
+            return self._send(200,(WEB_ROOT/p[1:]).read_bytes(),'text/javascript; charset=utf-8')
+        if p=='/planner_workspace.css': return self._send(200,(WEB_ROOT/'planner_workspace.css').read_bytes(),'text/css; charset=utf-8')
+        if p=='/api/radio-profiles':return self._json(200,default_profiles())
         if p=='/api/config':return self._json(200,{'config':self.server.config,'token':self.server.token,'offline':self.server.offline,'map_providers':MAP_PROVIDERS,'dem_providers':DEM_PROVIDERS})
         if re.fullmatch(r'/runs/[0-9TZ_-]+[a-f0-9]{8}/index\.html',p):
             f=self.server.output/p.split('/')[2]/'index.html'
@@ -113,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or self.headers.get('Origin')!=self.server.origin or self.headers.get('X-AFP-Token')!=self.server.token:
             return self._json(403,{'error':'Local same-origin request required'})
         route=urlsplit(self.path).path
-        if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES):return self._json(404,{'error':'Not found'})
+        if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES):return self._json(404,{'error':'Not found'})
         if self.headers.get_content_type()!='application/json':return self._json(415,{'error':'JSON required'})
         try:
             n=int(self.headers.get('Content-Length','0'))
@@ -123,6 +131,14 @@ class Handler(BaseHTTPRequestHandler):
             if route in OBS_ROUTES:
                 if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
                 try:return self._json(200,handle_observation(self.server,route,req))
+                finally:self.server.run_lock.release()
+            if route in RADIO_ROUTES:
+                if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
+                try:return self._json(200,handle_radio_comparison(self.server,route,req))
+                finally:self.server.run_lock.release()
+            if route in NETWORK_ROUTES:
+                if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
+                try:return self._json(200,handle_network_plan(self.server,route,req))
                 finally:self.server.run_lock.release()
             if route=='/api/run':
                 raw=req['config'];check_config(raw)

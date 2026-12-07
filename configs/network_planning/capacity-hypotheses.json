@@ -1,0 +1,46 @@
+{
+  "schema": "afp-network-capacity-model-v1",
+  "packing": "separate_samples",
+  "planning_limit_pct": 50,
+  "profiles": {
+    "lora-jp-hypothesis": {
+      "radio_group": "lora",
+      "channel_group": "lora-domain",
+      "status": "hypothesis",
+      "source": "Illustrative affine airtime and host TX-spacing assumptions only. 2400 bps, framing bytes, fixed times and ACK are not verified E220 RF timing. 5 s is an illustrative host pacing interval, not a legal limit.",
+      "payload_limit_bytes": 128,
+      "data_overhead_bytes": 12,
+      "bit_rate_bps": 2400,
+      "data_fixed_ms": 100,
+      "ack_wire_bytes": 8,
+      "ack_fixed_ms": 100,
+      "tx_start_interval_ms": 5000
+    },
+    "esp-now-hypothesis": {
+      "radio_group": "wifi",
+      "channel_group": "wifi-domain",
+      "status": "hypothesis",
+      "source": "Illustrative 1 Mbps frame accounting, not measured ESP-NOW framing or timing. One representative reverse ACK per data frame; no retries or backoff. Normal and LR share one Wi-Fi radio and assumed contention domain.",
+      "payload_limit_bytes": 200,
+      "data_overhead_bytes": 48,
+      "bit_rate_bps": 1000000,
+      "data_fixed_ms": 0.5,
+      "ack_wire_bytes": 14,
+      "ack_fixed_ms": 0.2,
+      "tx_start_interval_ms": 0
+    },
+    "esp-now-lr-hypothesis": {
+      "radio_group": "wifi",
+      "channel_group": "wifi-domain",
+      "status": "hypothesis",
+      "source": "Illustrative 250 kbps LR frame accounting, not measured ESP-NOW LR framing or timing. One representative reverse ACK per data frame; no retries or backoff. Normal and LR share one Wi-Fi radio and assumed contention domain.",
+      "payload_limit_bytes": 200,
+      "data_overhead_bytes": 48,
+      "bit_rate_bps": 250000,
+      "data_fixed_ms": 1.5,
+      "ack_wire_bytes": 14,
+      "ack_fixed_ms": 0.5,
+      "tx_start_interval_ms": 0
+    }
+  }
+}

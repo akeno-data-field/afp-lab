@@ -1,0 +1,1431 @@
+/* Map-centred editing with one purpose-specific tool visible at a time. */
+body.planner-workspace > header {
+  padding: 12px 22px;
+}
+
+body.planner-workspace > header h1 {
+  font-size: 21px;
+}
+
+body.planner-workspace > header p {
+  font-size: 12px;
+}
+
+body.planner-workspace > main {
+  max-width: 1680px;
+  padding: 16px 22px 28px;
+}
+
+#plannerWorkspace {
+  --pw-ink: #243b31;
+  --pw-muted: #5c7063;
+  --pw-accent: #245d48;
+  --pw-line: #dce4da;
+  --pw-soft: #f4f7f3;
+  --pw-warn: #805414;
+  --pw-danger: #a13e33;
+  color: var(--pw-ink);
+  background: #fff;
+  border: 1px solid var(--pw-line);
+  border-radius: 12px;
+  min-width: 0;
+  line-height: 1.55;
+}
+
+#plannerWorkspace [hidden] {
+  display: none !important;
+}
+
+/* A tool is a region in the map workspace, never a second all-tools screen. */
+#plannerWorkspace .pw-tool-panel {
+  margin: 14px;
+  border: 1px solid var(--pw-line);
+  border-radius: 9px;
+  background: #fff;
+  min-width: 0;
+  scroll-margin-top: 14px;
+}
+
+#plannerWorkspace .pw-tool-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px;
+  border-bottom: 1px solid var(--pw-line);
+  background: var(--pw-soft);
+  border-radius: 9px 9px 0 0;
+}
+
+#plannerWorkspace .pw-tool-heading > div {
+  min-width: 0;
+}
+
+#plannerWorkspace .pw-tool-eyebrow {
+  margin: 0 0 4px;
+  font-size: 11px;
+  color: var(--pw-muted);
+}
+
+#plannerWorkspace #pwToolTitle {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+#plannerWorkspace #pwToolContext {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--pw-muted);
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace #pwToolClose {
+  flex: 0 0 auto;
+}
+
+#plannerWorkspace .pw-tool-view {
+  min-width: 0;
+  padding: 14px;
+}
+
+#plannerWorkspace .pw-tool-view > .panel {
+  border: 0;
+  border-radius: 0;
+  min-width: 0;
+}
+
+#plannerWorkspace .pw-tool-view > .panel > .panelhead,
+#plannerWorkspace .pw-tool-view > .panel > .body,
+#plannerWorkspace .pw-tool-view > .body {
+  padding-inline: 0;
+}
+
+#plannerWorkspace .pw-tool-view > .panel > .panelhead h2,
+#plannerWorkspace .pw-tool-view > .body > h3:first-child,
+#plannerWorkspace #npTemporal > h3:first-child,
+#plannerWorkspace #npOptimization > h3:first-child {
+  font-size: 14px;
+}
+
+#plannerWorkspace .pw-tool-view button {
+  min-height: 40px;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+#plannerWorkspace .pw-tool-view textarea,
+#plannerWorkspace .pw-tool-view input,
+#plannerWorkspace .pw-tool-view select {
+  max-width: 100%;
+}
+
+#plannerWorkspace .pw-tool-intro {
+  margin: 0 0 12px;
+  color: var(--pw-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+#plannerWorkspace .pw-tool-mode,
+#plannerWorkspace .pw-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+#plannerWorkspace .pw-tool-mode button[aria-pressed="true"],
+#plannerWorkspace #npPanel button[aria-pressed="true"] {
+  border-color: var(--pw-accent);
+  color: #fff;
+  background: var(--pw-accent);
+}
+
+#plannerWorkspace .pw-tool-catalog {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+#plannerWorkspace .pw-tool-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--pw-line);
+  border-radius: 7px;
+}
+
+#plannerWorkspace .pw-tool-card h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+#plannerWorkspace .pw-tool-card p {
+  margin: 0 0 10px;
+  color: var(--pw-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+#plannerWorkspace .pw-tool-card button {
+  width: 100%;
+}
+
+#plannerWorkspace .pw-tool-research {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pw-line);
+}
+
+#plannerWorkspace .pw-tool-research > summary {
+  margin-bottom: 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+#plannerWorkspace .pw-tool-notice {
+  margin: 12px 14px 0;
+  padding: 12px;
+  background: #fff8e9;
+  border: 1px solid #dfcba1;
+  border-radius: 6px;
+  color: #73531b;
+}
+
+#plannerWorkspace .pw-tool-notice p {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+#plannerWorkspace .pw-research-result-suppressed {
+  display: none !important;
+}
+
+#plannerWorkspace .pw-observation-display {
+  margin-top: 16px;
+  border-top: 1px solid var(--pw-line);
+}
+
+#plannerWorkspace #mrProfileChoiceRows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+
+#plannerWorkspace #mrProfileChoiceRows label {
+  padding: 10px;
+  border: 1px solid var(--pw-line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  color: var(--pw-ink);
+}
+
+#plannerWorkspace #mrProfileChoiceRows .mr-profile-choice {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace #mrProfileChoiceRows input[type="checkbox"] {
+  margin-right: 7px;
+}
+
+#plannerWorkspace #mrRequestContext {
+  padding: 10px;
+  border-left: 3px solid var(--pw-accent);
+  background: var(--pw-soft);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  #plannerWorkspace .pw-tool-heading {
+    flex-wrap: wrap;
+    padding: 12px;
+  }
+  #plannerWorkspace .pw-tool-catalog,
+  #plannerWorkspace #mrProfileChoiceRows {
+    grid-template-columns: 1fr;
+  }
+  #plannerWorkspace .pw-tool-panel {
+    margin: 10px;
+  }
+  #plannerWorkspace .pw-tool-mode button {
+    flex: 1 1 180px;
+  }
+}
+
+/* A comparison has its own frozen coordinates, equipment and assigned paths. */
+#plannerWorkspace #map.pw-preview-map #overlay,
+#plannerWorkspace #map.pw-preview-map .coverage-layer {
+  visibility: hidden !important;
+  pointer-events: none;
+}
+
+#plannerWorkspace #map.pw-preview-map .np-route-layer {
+  display: block;
+  visibility: visible;
+}
+
+#plannerWorkspace .pw-header {
+  display: block;
+  padding: 17px 20px 12px;
+  background: #fff;
+  color: var(--pw-ink);
+  border-radius: 12px 12px 0 0;
+}
+
+#plannerWorkspace .pw-header h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+#plannerWorkspace .pw-header p {
+  margin: 5px 0 0;
+  color: var(--pw-muted);
+  font-size: 12px;
+}
+
+#plannerWorkspace .pw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px 14px;
+}
+
+#plannerWorkspace .pw-toolbar button,
+#plannerWorkspace .pw-inspector button {
+  min-height: 40px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+#plannerWorkspace #pwCheck,
+#plannerWorkspace .pw-check {
+  min-height: 44px;
+  color: #fff;
+  background: var(--pw-accent);
+  border-color: var(--pw-accent);
+}
+
+#plannerWorkspace #pwCheck:hover:not(:disabled),
+#plannerWorkspace .pw-check:hover:not(:disabled) {
+  background: #1b4c3a;
+}
+
+#plannerWorkspace #pwCheck[aria-busy="true"] {
+  cursor: progress;
+}
+
+#plannerWorkspace #pwUndo {
+  margin-inline-start: auto;
+}
+
+#plannerWorkspace .pw-note {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--pw-soft);
+  border: 1px solid var(--pw-line);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--pw-muted);
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace #pwStatus {
+  margin: 0 20px 14px;
+}
+
+#plannerWorkspace .pw-note.error {
+  color: var(--pw-danger);
+  background: #fcf0eb;
+  border-color: #dfb6ac;
+}
+
+#plannerWorkspace .pw-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  border-top: 1px solid var(--pw-line);
+}
+
+#plannerWorkspace .pw-map-region {
+  min-width: 0;
+}
+
+#plannerWorkspace .pw-map-region > .panel {
+  border: 0;
+  border-radius: 0;
+}
+
+#plannerWorkspace .pw-map-region .panelhead {
+  padding: 12px 14px;
+}
+
+#plannerWorkspace .pw-map-region .panelhead h2 {
+  font-size: 14px;
+}
+
+#plannerWorkspace .pw-map-region .controls {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#plannerWorkspace .pw-map-region .controls select {
+  max-width: 100%;
+}
+
+#plannerWorkspace .pw-map-region .map {
+  height: clamp(430px, 66vh, 760px);
+  min-height: 430px;
+}
+
+#plannerWorkspace .pw-map-region .mapbadge {
+  max-width: calc(100% - 76px);
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-map-region .mapfooter {
+  padding: 9px 12px;
+}
+
+/* Results and issue lists remain in normal flow, including on short screens. */
+#plannerWorkspace .pw-evaluation {
+  min-width: 0;
+  margin: 0 14px 16px;
+  padding: 14px;
+  border: 1px solid var(--pw-line);
+  border-radius: 8px;
+  background: #fff;
+  scroll-margin-top: 14px;
+}
+
+#plannerWorkspace .pw-evaluation-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 14px;
+  min-width: 0;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-evaluation-head h2,
+#plannerWorkspace .pw-evaluation-head h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+#plannerWorkspace .pw-evaluation-head p {
+  margin: 0;
+  font-size: 13px;
+}
+
+#plannerWorkspace .pw-evaluation-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 16px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-evaluation-metrics strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+#plannerWorkspace .pw-evaluation-metrics > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+#plannerWorkspace .pw-evaluation-note,
+#plannerWorkspace .pw-secondary-status {
+  margin: 7px 0 0;
+  color: var(--pw-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-evaluation[data-status="unevaluated"] {
+  border-style: dashed;
+  background: var(--pw-soft);
+}
+
+#plannerWorkspace .pw-evaluation[data-status="running"] {
+  border-inline-start: 4px solid var(--pw-accent);
+}
+
+#plannerWorkspace .pw-evaluation[data-status="stale"] {
+  border-style: dashed;
+  border-color: #b49b72;
+  background: #fffcf6;
+}
+
+#plannerWorkspace .pw-evaluation[data-status="stale"] .pw-evaluation-head {
+  color: var(--pw-warn);
+}
+
+#plannerWorkspace .pw-evaluation[data-status="input"] {
+  border-color: #cdb789;
+  background: #fffcf6;
+}
+
+#plannerWorkspace .pw-evaluation[data-status="error"] {
+  border-color: #d5a99e;
+  background: #fff7f3;
+}
+
+#plannerWorkspace .pw-evaluation[data-status="error"] .pw-evaluation-head {
+  color: var(--pw-danger);
+}
+
+#plannerWorkspace .pw-evaluation button,
+#plannerWorkspace .pw-issue button {
+  min-height: 40px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+#plannerWorkspace .pw-evaluation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
+
+#plannerWorkspace .pw-problems {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#plannerWorkspace .pw-problems > li {
+  min-width: 0;
+  margin: 0;
+}
+
+#plannerWorkspace .pw-problems [data-state="unknown"],
+#plannerWorkspace .pw-problems [data-state="input"] {
+  --pw-problem-edge: #a17a36;
+  --pw-problem-bg: #fffbf1;
+}
+
+#plannerWorkspace .pw-problems [data-state="below_margin"],
+#plannerWorkspace .pw-problems [data-state="no_compatible_route"] {
+  --pw-problem-edge: #b66a59;
+  --pw-problem-bg: #fff8f5;
+}
+
+#plannerWorkspace .pw-problems button {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--pw-ink);
+  background: var(--pw-problem-bg, #fff);
+  border: 1px solid var(--pw-line);
+  border-inline-start: 3px solid var(--pw-problem-edge, var(--pw-line));
+  border-radius: 6px;
+}
+
+#plannerWorkspace .pw-problems button:hover:not(:disabled) {
+  background: var(--pw-problem-bg, var(--pw-soft));
+  border-color: var(--pw-problem-edge, #9cb5a4);
+}
+
+#plannerWorkspace .pw-problems button[aria-current="true"],
+#plannerWorkspace .pw-problems button.is-selected {
+  border-color: var(--pw-accent);
+  box-shadow: 0 0 0 1px var(--pw-accent);
+}
+
+#plannerWorkspace .pw-problem-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-problem-reason {
+  display: block;
+  margin-top: 3px;
+  color: var(--pw-muted);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-issue {
+  min-width: 0;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--pw-line);
+  border-radius: 7px;
+  background: var(--pw-soft);
+  scroll-margin-top: 16px;
+}
+
+#plannerWorkspace .pw-issue[data-state="unknown"],
+#plannerWorkspace .pw-issue[data-state="input"] {
+  border-inline-start: 3px solid #a17a36;
+  background: #fffbf1;
+}
+
+#plannerWorkspace .pw-issue[data-state="below_margin"],
+#plannerWorkspace .pw-issue[data-state="no_compatible_route"] {
+  border-inline-start: 3px solid #b66a59;
+  background: #fff8f5;
+}
+
+#plannerWorkspace .pw-issue h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 16px;
+}
+
+#plannerWorkspace .pw-issue p {
+  margin: 7px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-issue-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin-top: 12px;
+}
+
+#plannerWorkspace #pwPreviousResult {
+  min-width: 0;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pw-line);
+}
+
+#plannerWorkspace #pwPreviousResult > summary {
+  margin: 0;
+  padding: 4px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace #pwPreviousResult[open] > summary {
+  margin-bottom: 10px;
+}
+
+#plannerWorkspace .pw-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+#plannerWorkspace .pw-table-wrap table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#plannerWorkspace .pw-table-wrap th,
+#plannerWorkspace .pw-table-wrap td {
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-table-wrap caption {
+  margin-bottom: 7px;
+  color: var(--pw-muted);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* Comparison uses real staged results and has its own explicit map state. */
+#plannerWorkspace .pw-comparison {
+  min-width: 0;
+  margin: 0 14px 16px;
+  padding: 14px;
+  border: 1px solid var(--pw-line);
+  border-radius: 8px;
+  background: #fff;
+  scroll-margin-top: 14px;
+}
+
+#plannerWorkspace .pw-comparison-head,
+#plannerWorkspace .pw-card-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+#plannerWorkspace .pw-comparison-head h3,
+#plannerWorkspace .pw-preview-banner h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-comparison-intro,
+#plannerWorkspace .pw-comparison-note,
+#plannerWorkspace .pw-candidate-id {
+  margin: 5px 0 0;
+  color: var(--pw-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-comparison-status {
+  margin: 12px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-comparison-status.error {
+  color: var(--pw-danger);
+}
+
+#plannerWorkspace .pw-comparison[data-stale="true"] {
+  border-style: dashed;
+  border-color: #b49b72;
+}
+
+#plannerWorkspace .pw-comparison-actions,
+#plannerWorkspace .pw-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+#plannerWorkspace .pw-comparison button,
+#plannerWorkspace .pw-preview-banner button {
+  min-height: 40px;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-comparison-head > button {
+  flex: 0 0 auto;
+}
+
+#plannerWorkspace .pw-comparison-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin-top: 14px;
+}
+
+#plannerWorkspace .pw-comparison-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--pw-line);
+  border-radius: 7px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-comparison-card.is-previewed {
+  border-color: #705b90;
+  box-shadow: 0 0 0 1px #705b90;
+  background: #faf8fd;
+}
+
+#plannerWorkspace .pw-comparison-card h4 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--pw-ink);
+}
+
+#plannerWorkspace .pw-candidate-id {
+  flex: 0 1 auto;
+  margin-top: 1px;
+  font-size: 10px;
+  text-align: right;
+}
+
+#plannerWorkspace .pw-card-state {
+  margin: 0;
+  font-size: 12px;
+  color: var(--pw-warn);
+}
+
+#plannerWorkspace .pw-comparison-card[data-state="meets_model_conditions"] .pw-card-state {
+  color: #345f48;
+}
+
+#plannerWorkspace .pw-card-changes {
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: var(--pw-soft);
+  font-size: 12px;
+}
+
+#plannerWorkspace .pw-card-changes p,
+#plannerWorkspace .pw-card-policy {
+  margin: 0;
+}
+
+#plannerWorkspace .pw-card-changes p + p {
+  margin-top: 4px;
+}
+
+#plannerWorkspace .pw-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 12px;
+  min-width: 0;
+  margin: 0;
+}
+
+#plannerWorkspace .pw-card-metrics dt,
+#plannerWorkspace .pw-card-more dt {
+  color: var(--pw-muted);
+  font-size: 11px;
+}
+
+#plannerWorkspace .pw-card-metrics dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#plannerWorkspace .pw-card-policy {
+  font-size: 12px;
+  color: var(--pw-muted);
+}
+
+#plannerWorkspace .pw-card-details {
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--pw-line);
+  font-size: 12px;
+}
+
+#plannerWorkspace .pw-card-details summary,
+#plannerWorkspace #pwComparisonConditions > summary {
+  padding: 3px 0;
+  font-size: 12px;
+}
+
+#plannerWorkspace .pw-card-more {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 10px 0;
+}
+
+#plannerWorkspace .pw-card-more dd {
+  margin: 1px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+#plannerWorkspace .pw-card-routes,
+#plannerWorkspace #pwComparisonConditionsList {
+  margin: 10px 0;
+  padding-left: 18px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-card-routes li + li,
+#plannerWorkspace #pwComparisonConditionsList li + li {
+  margin-top: 5px;
+}
+
+#plannerWorkspace .pw-card-violations {
+  color: var(--pw-warn);
+}
+
+#plannerWorkspace .pw-card-preview {
+  width: 100%;
+  margin-top: auto;
+  color: #4f3c6e;
+  border-color: #b6a9c7;
+  background: #f4effa;
+}
+
+#plannerWorkspace .pw-card-preview:hover:not(:disabled) {
+  background: #ebe2f5;
+}
+
+#plannerWorkspace .pw-comparison-empty {
+  margin: 14px 0 0;
+  padding: 14px;
+  border: 1px dashed var(--pw-line);
+  border-radius: 6px;
+  background: var(--pw-soft);
+  color: var(--pw-muted);
+  font-size: 13px;
+}
+
+#plannerWorkspace #pwComparisonConditions {
+  margin-top: 14px;
+  padding-top: 9px;
+  border-top: 1px solid var(--pw-line);
+}
+
+#plannerWorkspace .pw-preview-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px 16px;
+  min-width: 0;
+  padding: 14px;
+  border-top: 1px solid #b9acca;
+  border-bottom: 1px solid #b9acca;
+  border-inline-start: 5px solid #705b90;
+  background: #f5f0fb;
+  color: #49365f;
+  scroll-margin-top: 12px;
+}
+
+#plannerWorkspace .pw-preview-banner > div:first-child {
+  flex: 1 1 310px;
+  min-width: 0;
+}
+
+#plannerWorkspace .pw-preview-banner p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-preview-reason {
+  color: #675576;
+}
+
+#plannerWorkspace .pw-preview-banner[data-historical="true"] {
+  border-color: #b99e6e;
+  border-inline-start-color: #977136;
+  background: #fff8e9;
+  color: #6e4d18;
+}
+
+body.pw-previewing #plannerWorkspace .pw-inspector > :not(#pwPreviewInspector) {
+  display: none !important;
+}
+
+#plannerWorkspace #pwPreviewInspector {
+  padding: 4px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace #pwPreviewInspector h3 {
+  margin: 0 0 12px;
+  color: #49365f;
+}
+
+#plannerWorkspace #pwPreviewInspector h4 {
+  margin: 18px 0 7px;
+  color: var(--pw-ink);
+}
+
+#plannerWorkspace .pw-preview-inspector-name {
+  margin-bottom: 8px;
+  color: #49365f;
+  font-weight: 700;
+}
+
+#plannerWorkspace #pwPreviewInspector .pw-card-metrics {
+  margin: 18px 0;
+}
+
+#plannerWorkspace .pw-preview-actions {
+  margin-top: 0;
+}
+
+body.pw-previewing #plannerWorkspace .pw-map-region .mapwrap {
+  outline: 2px solid #9a85b7;
+  outline-offset: -2px;
+}
+
+/* The origin and extent share this SVG: hide marked pair lines only. */
+#plannerWorkspace .map.pw-placement #overlay .pw-legacy-link {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#plannerWorkspace #map .node.pw-required {
+  border-style: solid;
+}
+
+#plannerWorkspace #map .node.pw-candidate {
+  border-style: dashed;
+}
+
+#plannerWorkspace #map .node.pw-inactive {
+  background: #f0f3ee;
+  color: #405849;
+  border: 2px dashed #617566;
+  opacity: 1;
+  box-shadow: 0 1px 4px #0003;
+}
+
+#plannerWorkspace #map .node.pw-inactive:hover:not(:disabled) {
+  background: #e4ece1;
+}
+
+#plannerWorkspace #map .node.pw-unconfigured {
+  background: #fff4de;
+  color: #6e4d18;
+  border-color: #9f7d45;
+  opacity: 1;
+}
+
+#plannerWorkspace #map .node.selected {
+  outline: 3px solid var(--pw-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #dcece2, 0 2px 5px #0004;
+  z-index: 6;
+}
+
+#plannerWorkspace #map .node.pw-issue-node {
+  background: #fff1e9;
+  color: #85372b;
+  border: 3px solid #ad5949;
+  opacity: 1;
+}
+
+#plannerWorkspace #map .node.pw-issue-node[data-pw-issue-state="unknown"],
+#plannerWorkspace #map .node.pw-issue-node[data-pw-issue-state="input"] {
+  background: #fff3db;
+  color: #6e4d18;
+  border-color: #9c7937;
+}
+
+#plannerWorkspace #map .node.pw-issue-selected {
+  outline: 3px solid var(--pw-accent);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #dcece2, 0 2px 5px #0004;
+  z-index: 7;
+}
+
+#plannerWorkspace .pw-marker-state {
+  color: #405849;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+#plannerWorkspace .node > .pw-marker-state {
+  position: absolute;
+  left: 50%;
+  top: 59px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #fffffff2;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+#plannerWorkspace .node .tag .pw-marker-state {
+  display: block;
+}
+
+#plannerWorkspace .pw-inspector {
+  min-width: 0;
+  padding: 18px;
+  border-left: 1px solid var(--pw-line);
+  align-self: stretch;
+  background: #fff;
+}
+
+#plannerWorkspace .pw-inspector #edit,
+#plannerWorkspace .pw-inspector #editor {
+  min-width: 0;
+}
+
+#plannerWorkspace #selectedTitle {
+  margin: 0 0 9px;
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 16px;
+}
+
+#plannerWorkspace .pw-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 14px;
+}
+
+#plannerWorkspace .pw-chip,
+#plannerWorkspace .pw-chips > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid var(--pw-line);
+  border-radius: 5px;
+  background: var(--pw-soft);
+  color: var(--pw-ink);
+  font-size: 11px;
+}
+
+#plannerWorkspace .pw-chip[data-state="required"] {
+  background: #eaf2ec;
+  border-color: #c6dccc;
+}
+
+#plannerWorkspace .pw-chip[data-state="candidate"] {
+  border-style: dashed;
+}
+
+#plannerWorkspace .pw-chip[data-state="unconfigured"] {
+  background: #fff5e5;
+  color: var(--pw-warn);
+  border-color: #e5cfaa;
+}
+
+#plannerWorkspace .pw-chip[data-state="unevaluated"] {
+  color: var(--pw-muted);
+}
+
+#plannerWorkspace .pw-basic,
+#plannerWorkspace #pwNetworkControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+#plannerWorkspace .pw-basic > .span2 {
+  grid-column: 1 / -1;
+}
+
+#plannerWorkspace .pw-field,
+#plannerWorkspace #pwNetworkControls .np-node-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+#plannerWorkspace .pw-field > strong,
+#plannerWorkspace .pw-inspector legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pw-ink);
+}
+
+#plannerWorkspace .pw-inspector label {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--pw-muted);
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-inspector label.check,
+#plannerWorkspace .pw-inspector label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--pw-ink);
+}
+
+#plannerWorkspace .pw-inspector input:not([type="checkbox"]),
+#plannerWorkspace .pw-inspector select {
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  padding: 8px;
+  border-color: #c8d5c9;
+}
+
+#plannerWorkspace .pw-inspector input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--pw-accent);
+}
+
+#plannerWorkspace .pw-two-col,
+#plannerWorkspace #pwNetworkControls .np-demand-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+#plannerWorkspace .pw-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+}
+
+#plannerWorkspace .pw-layout {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin: 14px 0;
+  border: 1px solid var(--pw-line);
+  border-radius: 6px;
+  background: var(--pw-soft);
+}
+
+#plannerWorkspace .pw-layout p,
+#plannerWorkspace .pw-field p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--pw-muted);
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace .pw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+#plannerWorkspace .pw-actions button {
+  flex: 1 1 100px;
+  white-space: normal;
+}
+
+#plannerWorkspace .pw-inspector #remove {
+  color: var(--pw-danger);
+}
+
+#plannerWorkspace .pw-inspector > details,
+#plannerWorkspace .pw-inspector #editor > details,
+#plannerWorkspace #pwAllNodes {
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px solid var(--pw-line);
+}
+
+#plannerWorkspace .pw-inspector summary {
+  padding: 3px 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#plannerWorkspace .pw-inspector details[open] > summary {
+  margin-bottom: 12px;
+}
+
+#plannerWorkspace .pw-inspector .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#plannerWorkspace #pwEmpty {
+  padding: 18px 0;
+  color: var(--pw-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#plannerWorkspace #pwAllNodes .nodeitem {
+  min-height: 48px;
+}
+
+#plannerWorkspace button:focus-visible,
+#plannerWorkspace input:focus-visible,
+#plannerWorkspace select:focus-visible,
+#plannerWorkspace summary:focus-visible,
+#plannerWorkspace a:focus-visible,
+#plannerWorkspace [tabindex]:focus-visible {
+  outline: 3px solid var(--pw-accent);
+  outline-offset: 3px;
+}
+
+@media (min-width: 1200px) {
+  #plannerWorkspace .pw-problems {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  #plannerWorkspace .pw-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #plannerWorkspace .pw-map-region .map {
+    height: clamp(280px, 48vh, 520px);
+    height: clamp(280px, 48svh, 520px);
+    min-height: 280px;
+  }
+
+  #plannerWorkspace .pw-inspector {
+    border-left: 0;
+    border-top: 1px solid var(--pw-line);
+  }
+
+  #plannerWorkspace #pwUndo {
+    margin-inline-start: 0;
+  }
+}
+
+@media (max-width: 650px) {
+  body.planner-workspace > header {
+    padding: 12px;
+    flex-wrap: wrap;
+  }
+
+  body.planner-workspace > main {
+    padding: 10px 8px 22px;
+  }
+
+  #plannerWorkspace .pw-header {
+    padding: 15px 14px 10px;
+  }
+
+  #plannerWorkspace .pw-header h2 {
+    font-size: 17px;
+  }
+
+  #plannerWorkspace .pw-toolbar {
+    padding: 0 14px 12px;
+    gap: 7px;
+  }
+
+  #plannerWorkspace .pw-toolbar button {
+    flex: 1 1 125px;
+    min-height: 44px;
+  }
+
+  #plannerWorkspace #pwStatus {
+    margin: 0 14px 12px;
+  }
+
+  #plannerWorkspace .pw-map-region .panelhead {
+    padding: 10px;
+  }
+
+  #plannerWorkspace .pw-map-region .controls button,
+  #plannerWorkspace .pw-map-region .controls select {
+    min-height: 44px;
+    font-size: 12px;
+  }
+
+  #plannerWorkspace .pw-inspector {
+    padding: 16px 14px;
+  }
+
+  #plannerWorkspace .pw-evaluation {
+    margin: 0 10px 12px;
+    padding: 12px;
+  }
+
+  #plannerWorkspace .pw-comparison {
+    margin: 0 10px 12px;
+    padding: 12px;
+  }
+
+  #plannerWorkspace .pw-comparison-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #plannerWorkspace .pw-comparison-head {
+    flex-wrap: wrap;
+  }
+
+  #plannerWorkspace .pw-comparison-actions button,
+  #plannerWorkspace .pw-preview-actions button {
+    flex: 1 1 150px;
+    min-height: 44px;
+  }
+
+  #plannerWorkspace .pw-comparison-card button,
+  #plannerWorkspace .pw-comparison-head > button {
+    min-height: 44px;
+  }
+
+  #plannerWorkspace .pw-preview-actions {
+    width: 100%;
+  }
+
+  #plannerWorkspace .pw-evaluation-actions button,
+  #plannerWorkspace .pw-issue-actions button,
+  #plannerWorkspace .pw-problems button {
+    min-height: 44px;
+  }
+
+  #plannerWorkspace .pw-evaluation-actions button {
+    flex: 1 1 140px;
+  }
+
+  #plannerWorkspace .pw-inspector input:not([type="checkbox"]),
+  #plannerWorkspace .pw-inspector select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+}
+
+@media (pointer: coarse) {
+  #plannerWorkspace button,
+  #plannerWorkspace summary,
+  #plannerWorkspace .pw-inspector label:has(input[type="checkbox"]) {
+    min-height: 44px;
+  }
+
+  #plannerWorkspace .map .zoom button {
+    width: 44px;
+    height: 44px;
+  }
+
+  #plannerWorkspace #map .node {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  #plannerWorkspace #map .node .tag {
+    top: 46px;
+  }
+
+  #plannerWorkspace .node > .pw-marker-state {
+    top: 71px;
+  }
+
+  #plannerWorkspace summary {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+}

@@ -1,135 +1,93 @@
-# AFP Lab
+# AFP Lab — Wireless Network Design & Optimization
+
+*Design, simulate, measure, and optimize real-world wireless data networks.*
 
 [日本語](README.ja.md) · [Akeno Data Experimental Field](https://akeno-data-field.kenkoichiban.jp/) · [MIT License](LICENSE)
 
 **Start with what we want to know, not with technology.**
 
-AFP Lab (AKENO Field Protocol Lab) is an open experimental platform for studying local communication infrastructure, low-power radio communication, terrain-aware radio coverage and field engineering. It originated in the Akeno Data Experimental Field in Hokuto, Yamanashi, Japan. Our goal is to make local observation and analysis accessible and explore communication between people through shared infrastructure, without promoting a particular radio protocol. Existing technologies should be used when they satisfy the requirements; independent development is an option when a concrete gap or learning objective has been identified.
+AFP Lab (AKENO Field Protocol Lab) is an open experimental platform to help individuals and small organizations design wireless data networks around their observation and communication needs, and improve them through field measurements.
 
-## Research areas
+The Akeno Data Experimental Field in Hokuto, Yamanashi, Japan serves as our real-world reference field. We study methods that are independent of a particular region or radio technology, using existing technologies where suitable and researching new ones where needed.
 
-| Area | Question | Current scope |
-| --- | --- | --- |
-| Protocol Research | How can we deliver observations and messages efficiently and reliably? | Experimental AFP packet format, multi-hop simulation, ACK/collision/queue experiments and a two-node firmware prototype |
-| Radio Field Research | Where should devices be placed? | Terrain-based prediction and GSI coverage maps; Field Survey firmware prepared for bench validation |
-| Field Engineering | How can we install and maintain equipment? | Enclosure and power design records, including [fixed node fit-test CAD](hardware/field-node/README.md) and [mobile node CAD](hardware/mobile-node/README.md); field validation pending |
+![AFP Map Planner — equipment placement, selected-device settings and connectivity check](docs/images/map-planner-workspace.png)
 
-## Parent project: Akeno Data Experimental Field
-
-**[Akeno Data Experimental Field (明野データ実験フィールド) — official project website](https://akeno-data-field.kenkoichiban.jp/)**
-
-AFP Lab is the technical research repository of the broader field project. The activity website introduces our questions, observations and discoveries to residents and general readers. This repository is for developers and researchers who want to inspect the implementation, reproduce experiments, discuss assumptions and contribute. Contributions are welcome even if you use Meshtastic, LoRaWAN or another radio system rather than AFP.
-
-## AFP research objectives
-
-Can adding participating nodes make the shared network more resilient, rather than merely increasing traffic? The [Nakayama field visit (Field Note 005)](https://akeno-data-field.kenkoichiban.jp/notes/field-note-005/) motivated a new research agenda:
-
-| Objective | Goal |
-| --- | --- |
-| **Self-organizing** | Discover neighbors and form a network with useful roles. |
-| **Self-coordinating** | Coordinate routes and transmission timing with limited airtime. |
-| **Self-healing** | Recover from failed nodes and links where alternatives exist. |
-| **Scalable** | Convert new participation into useful coverage, path diversity and resilience. |
-
-These are research objectives, not implemented AFP features or a guarantee that adding nodes always improves performance. See the [protocol research agenda](docs/protocol-research.md) for the planned timing, discovery, role selection and distributed scheduling experiments and RFC references.
-
-## Initial applications
-
-These are field research objectives. Radio Field Survey now has a firmware v0.1 prototype; its physical measurements remain unverified. The other applications remain planned.
-
-| Application | Initial objective |
-| --- | --- |
-| Microclimate Observation | Compare air temperature and estimate sunshine duration at different sites. |
-| Radio Field Survey | Associate GNSS position/time with PING/PONG results and optional RSSI; firmware prototype implemented, field validation pending. |
-| Mobile Messaging | Exchange text and preset messages directly between mobile nodes, and via fixed relays where useful. |
-| Position Sharing | Exchange timestamped positions between consenting participants. |
-| Voice Messaging | Evaluate asynchronous transfer of short, low-bitrate recorded speech. |
-
-Fixed nodes continue to support observation, relay and collection. Direct mobile-to-mobile communication should also be possible without a fixed station, cellular service or Internet access when a compatible radio link exists. Personal messages and locations are not public observation data. See [application research](docs/application-research.md).
-
-## Radio-agnostic design
-
-AFP should not depend on a particular radio module. Extend the existing RadioInterface and its capability declarations as evidence from physical adapters warrants. The E220-JP UART adapter is implemented as a prototype; the SX1262 SPI radio in the Cardputer-Adv Cap LoRa-1262 remains a candidate for later radio experiments. Shared AFP semantics do not imply over-the-air interoperability: direct links require compatible radio settings and framing, and bridging may require both radio types. Preserve the existing simulation baseline. See the [physical implementation plan](docs/physical-implementation.md).
-
-## Simulation baseline: v0.7 (with wide-area coverage update)
-
-![Coverage Map with synthetic terrain and background, not a real field measurement](docs/images/coverage-synthetic.png)
-
-*Map Planner v0.7 browser fixture: synthetic terrain and background, example coordinates only. This is a deterministic prediction, not measured coverage. The UI is currently mainly Japanese.*
-
-- Python 3.10+, standard library only; no package installation or radio hardware required for simulations.
-- 8 bundled scenarios; all 75 automated tests passed on Windows (Python 3.15 series) on 2026-12-02 (4.261 s). The earlier 74-test baseline also passed on Linux in the packaging environment.
-- E220-inspired virtual UART radio, independent node clocks, local/field JSONL streams, offline collection and a browser-based Network Observatory.
-- GSI DEM acquisition/cache with tile hashes, frozen link profiles, configurable region, placement editor and single-base coverage overlay. A real GSI-backed 1,961-cell calculation completed on Windows; the project operator subsequently completed two 15 km radius coverage maps.
-
-**Research software with an experimental firmware prototype.** AFP does not implement authenticated encryption, automatic retries, dynamic routes, time synchronization, or a regulatory compliance engine. Predictions are not calibrated; do not rely on this software for emergency communications or safety-critical decisions. The Python tools simulate radio traffic; the firmware can transmit through a connected, configured E220.
-
-## Field Survey firmware v0.1
-
-[`firmware/`](firmware/README.md) implements a direct two-node experiment: an ATOM Lite + E220-JP responder and a Cardputer-Adv + E220-JP survey terminal. The terminal uses the Cap LoRa-1262 for GNSS only, switches between Graph/Status views, records measurements, a separate GNSS track and events to microSD, and reports link changes with sound. Both devices share a bounded C++ AFP core and the existing version-1 wire header. The [firmware protocol contract](firmware/PROTOCOL.md) defines the survey payload and observed-event semantics.
-
-The fixed and mobile sketches cross-compile for their ESP32 targets, and native tests exercise the core, UART adapter and mobile services using test doubles. Actual RF exchanges, GNSS reception, microSD operation, battery power and outdoor use have **not** been verified with this firmware. This two-node prototype does not implement the broader four-node observation/relay plan. See [validation evidence](docs/validation.md) and the [firmware setup guide](firmware/README.md) before uploading.
+*Screen example using the public sample layout. Locations do not represent installed equipment; evaluation results are predictions, not measurements. Background map: Geospatial Information Authority of Japan (GSI). The UI is mainly Japanese.*
 
 ## Quick start
 
-Open a terminal in the repository root. Use `python` or `python3` according to your installation (on Windows `py -3` also works).
+You need Python 3.10+ and a browser. No additional packages, Node.js or radio hardware are needed. Run from the repository root (use `python3` if appropriate).
 
 ```sh
-python -m unittest -v
+python -m afp_lab.planner --config configs/network_planning/example-field.json --open
+```
+
+Open the [sample layout](configs/network_planning/example-field.json) and try this workflow:
+
+1. **Place and select** — Select equipment on the map to set its role, radio profiles, height and data demand. Add or move equipment in the same view.
+2. **Check** — Press **配置を確認** (Check placement) to evaluate paths from data sources to collectors. Select any problem equipment and revise it in place.
+3. **Compare and keep** — When needed, use **案を比べる** (Compare plans) to evaluate alternatives, preview them on the map and adopt one. **作業を保存** (Save workspace) lets you resume later.
+
+If the browser does not open, visit <http://127.0.0.1:8765/>. Stop with `Ctrl+C`. Internet access is required for uncached background map and elevation data.
+
+→ [User guide](docs/usage.md) — basic workflow, purpose-specific tools, saving and reopening, and CLI
+
+## Tools for the question at hand
+
+Work with the map and your equipment, opening evaluation tools only when needed. There is no need to run every evaluation in order.
+
+| Question | Tool |
+| --- | --- |
+| How far can this device reach? | **この機器から届く範囲を見る** (Coverage) — predict and compare LoRa, ESP-NOW and ESP-NOW LR profiles, or use the LoRa prediction corresponding to field surveys. |
+| Can the data reach a collector? | **配置を確認 / 経路・接続を調べる** (Check placement / inspect paths) — direct and relayed routes, link margins and terrain sections. |
+| Can the network carry the combined data? | **通信量・容量を確認 / 時間の評価へ** (Capacity / time evaluation) — incoming and outgoing flow, radio load, queues and delay. |
+| Which layout should we adopt? | **案を比べる** (Compare plans) — narrow equipment, route and operational alternatives in stages; preview and adopt evaluated representative plans. |
+| Do actual links match predictions? | **実測と予測** (Measurements and predictions) — compare LoRa field survey records with predictions. ESP-NOW CSV analysis is a [separate tool](docs/espnow-survey.md). |
+
+Evaluation inputs and results remain local and can be reproduced or inspected through JSON and CLI interfaces. Plan comparison presents trade-offs for human decisions, rather than choosing a single opaque optimum. See [network planning and optimization](docs/network-planning.md).
+
+## Research and field validation
+
+AFP Lab is the technical research repository of the [Akeno Data Experimental Field](https://akeno-data-field.kenkoichiban.jp/). Experiments and contributions using other radio systems are welcome.
+
+| Research area | Question and scope |
+| --- | --- |
+| Protocol Research | How should we communicate? — AFP packet simulation, timing, routing and coordination research. [Protocol research agenda](docs/protocol-research.md) |
+| Radio Field Research | Where should we place equipment? — terrain prediction, network planning and field surveys. [Network planning](docs/network-planning.md) · [Field Survey](firmware/README.md) |
+| Field Engineering | How should we install and maintain equipment? — enclosures, power, sensors and installation. [Research agenda](docs/field-engineering.md) · [Fixed node CAD](hardware/field-node/README.md) · [Mobile node CAD](hardware/mobile-node/README.md) |
+
+[Application research](docs/application-research.md) covers observation, mobile messaging, position sharing and voice. Protocol research pursues self-organizing, self-coordinating, self-healing and scalable networks. These are research objectives, not claims of implemented capabilities.
+
+### Offline packet experiments
+
+```sh
 python -m afp_lab.lab --out experiments/demo --open
 ```
 
-The eight scenarios run offline. If your browser does not open automatically, open `experiments/demo/index.html`. Compare `02_collision` with `05_staggered`, or the synthetic hills scenarios `07` and `08`. Raw records are in `experiments/demo/traces/`. Rebuild a report from records without running the simulator:
+Compare ACKs, collisions and transmission timing across eight bundled scenarios. See the [user guide](docs/usage.md) and [contributing guide](CONTRIBUTING.md) for replay and validation commands.
 
-```sh
-python -m afp_lab.lab --collect experiments/demo/traces/01 experiments/demo/traces/06 --out experiments/replay --open
-```
+### Current limitations
 
-### Map Planner and coverage prediction
+- Connectivity predictions based on terrain and radio profiles are not calibrated against field measurements. Capacity and timing evaluations are modeled outcomes, not guarantees of reliable delivery.
+- AFP's E220-JP Field Survey firmware is a prototype. See [validation evidence](docs/validation.md) and the [firmware guide](firmware/README.md) for what has been verified. Dynamic routes, authenticated encryption, distributed time synchronization and regulatory compliance checking are not implemented. Do not rely on this software for safety-critical communication.
+- Different radio technologies do not necessarily interoperate directly. See the [physical implementation plan](docs/physical-implementation.md) for equipment and bridging assumptions.
 
-```sh
-python -m afp_lab.planner --open
-```
-
-Open <http://127.0.0.1:8765/> if needed. The default field is an illustrative three-node layout near Akeno, not installed equipment or private home locations. Select or add a base node. In the Coverage Map panel choose the source, radius (start with 3 km), grid spacing (200 m) and receiving antenna height (1.5 m). Run the calculation and click a cell for the estimated RSSI and path profile. Change color thresholds without recomputing; add candidate nodes while retaining the overlay. Results are saved under `experiments/planner/coverage/`. For a 15 km radius, start with 500 m grid spacing and a 10 m profile step; computation limits still apply.
-
-The planner runs locally. Background map and DEM tile requests use the Geospatial Information Authority of Japan (GSI); internet access is required for uncached tiles. Use `--cache PATH` to reuse an existing DEM cache; `--config PATH` loads a Field JSON. `--offline` limits DEM acquisition to the cache, not browser map requests. Saved coverage JSON is not yet directly reloadable as an overlay. Read the [user guide](docs/usage.md) and [data/privacy notes](docs/data-and-privacy.md).
-
-## Repository layout
-
-```
-afp-lab/
-  afp_lab/              Python package (protocol, simulation, terrain, tools)
-    web/                Map Planner and Observatory HTML templates
-  tests/                75 automated tests
-  configs/
-    geography/          Field catalog and sample layout
-    scenarios/          Eight repeatable scenarios
-  examples/             Example trace from the first prototype
-  docs/                 Architecture, design evolution, history, research
-  hardware/             Fixed and mobile node design records and CAD
-  firmware/             Arduino sketches, shared C++ libraries and native tests
-  .github/              CI and issue template
-```
-
-Run the tools from the repository root using `python -m afp_lab.lab`, `python -m afp_lab.planner`, or `python -m afp_lab.terrain`. The public package layout was reorganized without changing the simulation or propagation algorithms. No editable install, `PYTHONPATH` adjustment or external Python dependency is needed. Generated results, caches and private inputs remain local.
-
-## Technical documentation
+## Documentation
 
 | Document | Content |
 | --- | --- |
-| [Design evolution (EN)](docs/design-evolution.md) / [設計の進化 (JA)](docs/design-evolution.ja.md) | Seven architecture diagrams, questions, decisions and evidence from v0.1–v0.7 |
-| [Protocol research agenda](docs/protocol-research.md) | Four AFP research objectives, planned comparisons and RFC references |
-| [Application research](docs/application-research.md) | Planned observation, messaging, position and voice experiments |
-| [Physical implementation](docs/physical-implementation.md) | Candidate fixed/mobile nodes, radio portability and bench validation |
-| [Architecture and contracts](docs/architecture.md) | Packet layout, radio abstraction, experiment recording, terrain and coverage |
-| [Field Survey firmware](firmware/README.md) / [Protocol contract](firmware/PROTOCOL.md) | Two-node setup, builds, operation and measurement semantics |
-| [E220 investigation / research questions](docs/e220-research.md) | Source-review observations and bench-test proposals, not confirmed hardware bugs |
-| [Field Engineering](docs/field-engineering.md) | Research agenda and equipment design records, including [mobile node CAD](hardware/mobile-node/README.md) |
-| [Validation](docs/validation.md) | Test evidence, repeatable baselines and explicit limitations |
-| [Historical documents](docs/history/README.md) | Original design notes, user guides and development test logs |
-| [Contributing](CONTRIBUTING.md) | Reproducible reports and constructive technical discussion |
+| [User guide](docs/usage.md) · [Network planning](docs/network-planning.md) | UI, CLI, model assumptions, AI-friendly inputs and outputs |
+| [Architecture](docs/architecture.md) · [Design evolution (EN)](docs/design-evolution.md) / [JA](docs/design-evolution.ja.md) | Implemented contracts and the history of design decisions |
+| [Protocol research](docs/protocol-research.md) · [Application research](docs/application-research.md) · [Physical implementation](docs/physical-implementation.md) | Research objectives and experiment plans |
+| [LoRa measurements](docs/observation-v08.md) · [ESP-NOW surveys](docs/espnow-survey.md) | Measurement records and comparison with predictions |
+| [Firmware](firmware/README.md) · [Protocol contract](firmware/PROTOCOL.md) · [E220 research](docs/e220-research.md) | Physical prototypes, setup and verification |
+| [Validation](docs/validation.md) · [Historical documents](docs/history/README.md) | Evidence, limitations and past experiments |
+| [Contributing](CONTRIBUTING.md) · [Data, attribution and privacy](docs/data-and-privacy.md) | How to contribute and what can be shared |
+
+## Repository layout
+
+`afp_lab/` (computation and web UI), `configs/` (samples and evaluation settings), `tests/` (regressions), `firmware/` (prototype firmware), `hardware/` (equipment design), `docs/` (documentation). Generated results, caches and private inputs remain local.
 
 ## License and attribution
 
-Original AFP Lab software and documentation: [MIT](LICENSE). GSI tiles and other third-party materials are not relicensed by this repository. See [data sources and privacy](docs/data-and-privacy.md). No third-party radio firmware is bundled. M5Stack, Ebyte, LoRa and Meshtastic are referenced for interoperability and comparison; this is an independent project, not an official implementation or endorsement.
+Original software and documentation are under the [MIT License](LICENSE). GSI tiles and other third-party data retain their respective terms. This is an independent project, not an official implementation of any third-party radio or communication project.
