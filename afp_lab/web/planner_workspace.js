@@ -7,13 +7,14 @@ root.id='plannerWorkspace';
 root.setAttribute('aria-label','機器の配置を設計');
 root.innerHTML=`<div class="pw-header"><h2>何を、どこに設置しますか？</h2><p>機器を置いて設定し、配置を確認。問題のある機器を直して、同じ地図で試せます。</p></div>
 <div class="pw-toolbar" aria-label="配置の操作">
+<button type="button" id="pwAddSite">＋ 測定・設置地点</button>
 <button type="button" id="pwAddSensor" class="primary">＋ 観測端末</button>
 <button type="button" id="pwAddRelay">＋ 中継候補</button>
 <button type="button" id="pwAddCollector">＋ 収集拠点</button>
 <button type="button" id="pwCheck" class="primary pw-check">配置を確認</button>
 <button type="button" id="pwCancelPlace" hidden>配置をキャンセル</button>
 <button type="button" id="pwUndo" disabled>元に戻す</button>
-<button type="button" id="pwOpenObservation">実測と予測</button>
+<button type="button" id="pwOpenObservation">実測を重ねる</button>
 <button type="button" id="pwDetailsOpen" aria-controls="pwToolPanel" aria-expanded="false">設定・ツール</button>
 </div>
 <p id="pwStatus" class="pw-note" role="status" aria-live="polite">地図の機器を選ぶか、上のボタンで追加してください。</p>
@@ -57,6 +58,9 @@ const chips=document.createElement('div');chips.id='pwChips';chips.className='pw
 const network=document.createElement('div');network.id='pwNetworkControls';
 const inclusion=document.createElement('div');inclusion.className='pw-layout';
 inclusion.innerHTML=`<div class="pw-checks"><label><input type="checkbox" id="pwInstalled"> この配置案で使う</label><label><input type="checkbox" id="pwCandidate"> 設置する・しないを比較する</label></div><p id="pwLayoutHelp" class="small"></p>`;
+const optionalNetwork=document.createElement('details');optionalNetwork.id='pwOptionalNetwork';optionalNetwork.className='pw-position';
+optionalNetwork.innerHTML='<summary>通信網の設計にも使う</summary><p class="small">観測端末・中継局・収集拠点として使う場合に、用途と通信条件を指定します。</p>';
+let networkInspectorNode=null;
 const position=document.createElement('details');position.className='pw-position';
 position.innerHTML='<summary>座標・従来の通信実験の設定</summary><div class="pw-two-col"></div>';
 position.querySelector('div').append(...coordinates);
@@ -70,14 +74,14 @@ const allNodes=document.createElement('details');allNodes.id='pwAllNodes';
 allNodes.innerHTML='<summary>登録した機器の一覧</summary>';allNodes.append(el('count'),el('nodes'));
 const legacyPlacement=document.createElement('details');legacyPlacement.className='pw-legacy';
 legacyPlacement.innerHTML='<summary>用途を決めずに配置する・自宅マーク</summary><p class="small">後から機器を選んで用途を設定できます。自宅マークは収集拠点の指定とは別です。</p>';
-el('add').textContent='＋ 用途未設定の場所';legacyPlacement.append(el('home'),el('add'));
+el('add').textContent='＋ 測定・設置地点';legacyPlacement.append(el('home'),el('add'));
 el('fieldSettings').append(legacyPlacement);
-editor.replaceChildren(title,chips,editHint,basics,network,inclusion,actions,deleteNote,position);
+editor.replaceChildren(title,chips,editHint,basics,network,inclusion,actions,deleteNote,optionalNetwork,position);
 fieldset.replaceChildren(editor,allNodes);inspector.append(fieldset);placementPanel.remove();
 const toolbar=root.querySelector('.pw-toolbar');toolbar.append(el('save'),el('load'));
 el('save').textContent='作業を保存';el('load').textContent='作業を開く';
 let renderedMode=el('mode').value;
-let displayedIssues=[],chosenIssue=null,issueSelection=null,previousRecord=null;
+let displayedIssues=[],chosenIssue=null,issueSelection=null,previousRecord=null,documentGeneration=0;
 
 // Hide technical view switches until requested; calculation/result handlers keep their IDs.
 const layers=document.createElement('details');layers.id='pwMapLayers';layers.className='body';
@@ -99,7 +103,9 @@ const state=window.AFPPlannerState.create({
     cancelPlace();invalidate();refresh();
     const label={add:'機器の追加',edit:'機器の設定変更',remove:'機器の削除',installed:'現在案での使用設定',candidate:'比較候補の設定',network:'通信網の設定'}[change.label]||change.label;
     const current=api.evaluationState().status==='current';
-    notice(change.type==='undo'?`「${label}」を元に戻しました。${current?'対応する評価も復元しました。':'配置を確認して評価を更新できます。'}`:`${label}を地図に反映しました。${current?'現在の評価を維持しています。':'「配置を確認」で接続の評価を更新してください。'}`);
+    const hasNetwork=!!cfg.network?.nodes?.length;
+    const siteNotice='到達範囲の予測は再計算できます。実測の記録は測定時の条件を保持します。';
+    notice(change.type==='undo'?`「${label}」を元に戻しました。${!hasNetwork?siteNotice:current?'対応する評価も復元しました。':'配置を確認して評価を更新できます。'}`:`${label}を地図に反映しました。${!hasNetwork?siteNotice:current?'現在の評価を維持しています。':'「配置を確認」で接続の評価を更新してください。'}`);
   }
 });
 
@@ -114,6 +120,7 @@ function rememberFocus(){
 function restoreFocus(focus){
   if(!focus)return;
   const input=[...(el(focus.scope)?.querySelectorAll('[data-np-edit-node]')||[])].find(i=>i.dataset.npEditNode===focus.node&&i.dataset.npEditKey===focus.key);
+  if(input?.closest('#pwOptionalNetwork'))optionalNetwork.open=true;
   input?.focus({preventScroll:true});
 }
 const issueNames={unknown:'地形情報不足',below_margin:'必要な余裕が不足',no_compatible_route:'対応方式のある経路なし',input:'設定を確認'};
@@ -129,13 +136,14 @@ function renderEvaluation(){
  const view=api.evaluationState(),current=view.current;
  const hasInput=view.inputIssues.length>0;
  const status=hasInput&&view.status!=='running'?'input':view.status;
- evaluationPanel.dataset.status=status;
+ const sitesOnly=cfg.nodes.length>0&&!(cfg.network?.nodes||[]).length;
+ evaluationPanel.dataset.status=sitesOnly?'unevaluated':status;
  el('pwCheck').disabled=!view.ready||view.calculationPending||api.isPreviewing();
  el('pwCheck').setAttribute('aria-busy',String(view.serverPending));
  el('pwCheck').textContent=view.serverPending?'確認中…':'配置を確認';
  const summary=current?.summary;
  const titles={unevaluated:'現在の配置は未確認です。',running:'開始時の配置で、収集拠点までの接続を確認中です。',current:summary?`データ発生源 ${summary.total} 台中 ${summary.knownFeasible} 台に、条件を満たす経路があります。`:'配置を確認しました。',stale:'配置・条件を変更しました。再確認が必要です。',error:'配置の確認を完了できませんでした。',input:'確認するための設定が不足しています。'};
- el('pwEvaluationStatus').textContent=(titles[status]||titles.unevaluated)+(view.serverPending&&view.status!=='running'?' 変更前の計算が終わると、現在案を再確認できます。':'');
+ el('pwEvaluationStatus').textContent=sitesOnly?'単局の到達範囲・実測を確認できます。':(titles[status]||titles.unevaluated)+(view.serverPending&&view.status!=='running'?' 変更前の計算が終わると、現在案を再確認できます。':'');
  const metrics=el('pwEvaluationMetrics');metrics.replaceChildren();
  if(status==='current'&&summary){
   for(const [label,key] of [['接続見込み','predicted_feasible'],['地形情報不足','unknown'],['余裕不足','below_margin'],['互換経路なし','no_compatible_route']]){
@@ -144,14 +152,14 @@ function renderEvaluation(){
   }
  }
  const snap=state.snapshot(),active=snap.installedIds.size,inactive=(cfg.network?.nodes||[]).length-active,unconfigured=cfg.nodes.length-(cfg.network?.nodes||[]).length;
- let note=`現在案 ${active} 台${inactive?` / 今回未使用 ${inactive} 台`:''}${unconfigured?` / 用途未設定 ${unconfigured} 地点`:''}。`;
+ let note=`現在案 ${active} 台${inactive?` / 今回未使用 ${inactive} 台`:''}${unconfigured?` / 測定・設置地点 ${unconfigured} 地点`:''}。`;
  if(status==='current')note+=` 最低マージン ${current.response.report.plan.margin_db} dB。${current.response.report.source_kind==='gsi_dem'?'地形に基づく未校正の予測':'人工テスト地形による確認（実地形ではありません）'}です。${view.downstream.adoptedTime?'選んだ案の設備・経路・条件を反映しています。':view.downstream.flow?'通信量・容量は現在の経路割当で集計しています。':'接続可能な候補経路の確認結果です。'}`;
  else if(status==='running')note+=' 計算中も編集できます。位置や条件を変えた場合、この計算結果は現在案へ反映しません。';
  else if(status==='error')note+=' '+(view.error?.message||'通信状態と評価条件を確認して、もう一度お試しください。');
- else if(status==='input')note+=' 下の項目から設定できます。未使用候補や用途未設定の場所は通信網の評価に含めません。';
+ else if(status==='input')note+=' 下の項目から設定できます。未使用候補や単局の測定・設置地点は通信網の評価に含めません。';
  else note+=' 「配置を確認」で、データ発生源から収集拠点までの経路を調べます。';
- el('pwEvaluationNote').textContent=note;
- displayedIssues=hasInput?view.inputIssues.map((issue,index)=>({...issue,state:'input',key:`input:${issue.code}:${issue.nodeId}:${index}`})):
+ el('pwEvaluationNote').textContent=sitesOnly?`${cfg.nodes.length} 地点。地点を選んで「この機器から届く範囲を見る」か「実測を重ねる」を開いてください。通信網の用途・通信量は設定しなくても使えます。`:note;
+ displayedIssues=sitesOnly?[]:hasInput?view.inputIssues.map((issue,index)=>({...issue,state:'input',key:`input:${issue.code}:${issue.nodeId}:${index}`})):
   status==='current'?(summary?.issues||[]).map(issue=>({nodeId:issue.source_id,state:issue.state,message:issueAdvice[issue.state],key:`result:${issue.source_id}`,diagnosticPath:issue.diagnostic_path})):[];
  if(issueSelection!==selected){chosenIssue=null;issueSelection=selected;}
  const problems=el('pwProblems');problems.replaceChildren();
@@ -166,6 +174,7 @@ function renderEvaluation(){
  problems.hidden=!displayedIssues.length;
  const usable=status==='current';
  renderSecondary(view,usable);
+ el('pwSecondaryStatus').hidden=sitesOnly;
  el('pwOpenConnection').disabled=!usable||view.calculationPending||api.isPreviewing();
  el('pwOpenFlow').disabled=!usable||view.calculationPending||api.isPreviewing();
  el('pwOpenTemporal').disabled=!usable||!view.downstream.capacity||view.calculationPending||view.downstream.capacityDirty||api.isPreviewing();
@@ -202,7 +211,7 @@ function selectIssue(issue){
 function actionButton(parent,label,handler){const button=document.createElement('button');button.type='button';button.textContent=label;button.disabled=editingBlocked();button.onclick=handler;parent.append(button);return button;}
 function focusSetting(kind){
  let input=kind==='height'?el('antenna'):network.querySelector(kind==='demand'?'[data-np-edit-key="bytes_per_sample"]':'[data-np-edit-key^="profile:"]');
- if(!input)input=network.querySelector('select');input?.focus({preventScroll:true});input?.scrollIntoView({block:'nearest'});
+ if(!input)input=network.querySelector('select');if(input?.closest('#pwOptionalNetwork'))optionalNetwork.open=true;input?.focus({preventScroll:true});input?.scrollIntoView({block:'nearest'});
 }
 function renderIssueDetail(){
  const issue=displayedIssues.find(i=>i.key===chosenIssue)||displayedIssues.find(i=>i.nodeId!=null&&i.nodeId===selected);
@@ -245,9 +254,19 @@ function render(){
   el('pwNodePicker').value=node?String(node.id):'';
   el('pwEmpty').hidden=!!node;editor.hidden=!node;allNodes.hidden=!cfg.nodes.length;
   chips.replaceChildren();network.replaceChildren();
+  optionalNetwork.hidden=!node||!!meta;
+  if(node&&!meta){
+    if(networkInspectorNode!==node.id)optionalNetwork.open=false;
+    if(focus?.scope==='pwNetworkControls'&&focus.node===String(node.id))optionalNetwork.open=true;
+    if(network.parentElement!==optionalNetwork)optionalNetwork.append(network,inclusion);
+  }else if(network.parentElement!==editor){
+    editor.insertBefore(network,actions);editor.insertBefore(inclusion,actions);
+  }
+  networkInspectorNode=node?.id??null;
   if(node){
     title.textContent=`N${node.id} ${node.label||''}`;
-    if(!meta)addChip('用途未設定','unconfigured');
+    editHint.textContent=meta?'設定の変更はその場で地図に反映します。接続の評価は「配置を確認」で更新します。':'単局の到達範囲・実測には、通信網の用途や通信量の設定は不要です。名前と設置高さを確認し、ここから届く範囲を調べられます。';
+    if(!meta)addChip('単局の到達範囲・実測','site');
     else{
       addChip(required(meta)?'必須':state.isInstalled(node.id)?'現在案で使用':'現在案では未使用',required(meta)?'required':'fixed');
       if(state.isOptionalCandidate(node.id))addChip('設置を比較する候補','candidate');
@@ -266,7 +285,7 @@ function render(){
   }
   for(const button of el('nodes').querySelectorAll('.nodeitem')){
     const id=Number(button.querySelector('.nodeid').textContent.slice(1)),n=api.rowFor(id);
-    button.querySelector('small').textContent=n?`${api.roles[n.role]} / ${state.isInstalled(id)?'現在案で使用':'現在案では未使用'}${state.isOptionalCandidate(id)?' / 比較候補':''}`:'用途未設定';
+    button.querySelector('small').textContent=n?`${api.roles[n.role]} / ${state.isInstalled(id)?'現在案で使用':'現在案では未使用'}${state.isOptionalCandidate(id)?' / 比較候補':''}`:'測定・設置地点';
   }
   busyChanged();renderEvaluation();decorateMap();
   restoreFocus(focus);
@@ -276,20 +295,20 @@ function decorateMap(){
   for(const marker of overlay.querySelectorAll('.node')){
     const id=Number(marker.dataset.id),node=api.rowFor(id),isCandidate=state.isOptionalCandidate(id),installed=state.isInstalled(id);
     marker.classList.toggle('pw-required',required(node));marker.classList.toggle('pw-candidate',isCandidate);
-    marker.classList.toggle('pw-inactive',!!node&&!installed);marker.classList.toggle('pw-unconfigured',!node);
+    marker.classList.toggle('pw-inactive',!!node&&!installed);marker.classList.remove('pw-unconfigured');marker.classList.toggle('pw-site',!node);
     const issue=displayedIssues.find(item=>item.nodeId===id);
     marker.classList.toggle('pw-issue-node',!!issue);marker.classList.toggle('pw-issue-selected',!!issue&&id===selected);
     if(issue)marker.dataset.pwIssueState=issue.state;else delete marker.dataset.pwIssueState;
     marker.setAttribute('aria-pressed',String(id===selected));
     marker.querySelector('.pw-marker-state')?.remove();
     const label=document.createElement('span');label.className='pw-marker-state';
-    label.textContent=!node?'用途未設定':isCandidate?(installed?'比較候補・使用中':'比較候補・未使用'):installed?api.roles[node.role]:'今回未使用';
+    label.textContent=!node?'測定・設置地点':isCandidate?(installed?'比較候補・使用中':'比較候補・未使用'):installed?api.roles[node.role]:'今回未使用';
     if(!marker.querySelector('.np-flow-node'))marker.append(label);
     marker.setAttribute('aria-label',`N${id} ${cfg.nodes.find(n=>n.id===id)?.label||''}、${label.textContent}${issue?'、'+issueNames[issue.state]:''}`);
   }
 }
 function busyChanged(){
-  for(const id of ['pwAddSensor','pwAddRelay','pwAddCollector','pwNodePicker','save','load','home','add'])el(id).disabled=editingBlocked()||!cfg;
+  for(const id of ['pwAddSite','pwAddSensor','pwAddRelay','pwAddCollector','pwNodePicker','save','load','home','add'])el(id).disabled=editingBlocked()||!cfg;
   el('pwUndo').disabled=editingBlocked()||!state.canUndo();
   el('pwCancelPlace').disabled=editingBlocked();
   el('pwViewCoverage').disabled=editingBlocked()||busy||selected==null;
@@ -300,7 +319,7 @@ function busyChanged(){
 }
 function placementChanged(){
   el('pwCancelPlace').hidden=!place;
-  if(place&&['sensor','relay','collector'].includes(place.type))el('mapHint').textContent=`${{sensor:'観測端末',relay:'中継候補',collector:'収集拠点'}[place.type]}の位置をクリック（Escで解除）`;
+  if(place&&['sensor','relay','collector','site'].includes(place.type))el('mapHint').textContent=`${{sensor:'観測端末',relay:'中継候補',collector:'収集拠点',site:'測定・設置地点'}[place.type]}の位置をクリック（Escで解除）`;
 }
 function startEquipment(role,{installed=false}={}){
   if(editingBlocked()||!cfg||!applyEditor())return;
@@ -309,6 +328,11 @@ function startEquipment(role,{installed=false}={}){
 }
 function placeEquipment(role,point){
   attempt(()=>{
+    if(role==='site'){
+      const id=nextId();state.addNode({id,label:`測定地点 ${id}`,...point,antenna_m:2,relay:false,channel:0});
+      cancelPlace();notice('地点を追加しました。「この機器から届く範囲を見る」から、役割や通信需要の設定なしで予測・実測を確認できます。');
+      return;
+    }
     const use=role!=='relay'||!!place?.installed;
     const id=nextId(),labels={sensor:'観測端末',relay:use?'中継局':'中継候補',collector:'収集拠点'};
     const node={id,label:`${labels[role]} ${id}`,...point,antenna_m:2,relay:false,channel:0};
@@ -334,6 +358,7 @@ function openDetails(target){
   return target?window.AFPTools?.openForTarget(target):window.AFPTools?.open('catalog');
 }
 function configLoaded(decoded){
+  documentGeneration++;window.AFPSurveyOverlay?.clear();
   state.resetFromConfig(decoded?{installedIds:decoded.installedIds,optionalCandidateIds:decoded.optionalCandidateIds}:{});
   chosenIssue=null;issueSelection=null;displayedIssues=[];
   renderedMode=el('mode').value;
@@ -347,10 +372,19 @@ function exportField(){
 }
 function exportSession(){
  const field=exportField(),settings=api.sessionState();
- return window.AFPPlannerSession.encode({field,installed_ids:[...state.installedIds],optional_candidate_ids:[...state.optionalCandidateIds],selected_id:state.selectedId,...settings});
+ return window.AFPPlannerSession.encode({field,installed_ids:[...state.installedIds],optional_candidate_ids:[...state.optionalCandidateIds],selected_id:state.selectedId,...settings,
+  observation_overlay:window.AFPSurveyOverlay?.captureDisplay()??null});
 }
 async function loadDocument(raw){
- if(window.AFPPlannerSession.isWorkspace(raw))return api.loadSession(window.AFPPlannerSession.decode(raw));
+ if(window.AFPPlannerSession.isWorkspace(raw)){
+  const saved=window.AFPPlannerSession.decode(raw),pending=api.loadSession(saved),generation=documentGeneration;
+  const loaded=await pending;if(!loaded||generation!==documentGeneration)return false;
+  if(saved.observation_overlay&&window.AFPSurveyOverlay)try{
+    const restored=await window.AFPSurveyOverlay.restoreDisplay(saved.observation_overlay);
+    if(generation===documentGeneration&&!restored)notice('配置は開きました。実測の保存結果を復元できませんでした。「保存済みの実測」から確認できます。',true);
+  }catch(error){if(generation===documentGeneration)notice('配置は開きました。実測の参照を確認できません：'+error.message,true);}
+  return generation===documentGeneration;
+ }
  if(raw?.schema==='afp-network-design-workflow-v1')return api.loadDesignDocument(raw);
  if(raw?.schema==='afp-network-plan-v1')return api.openSavedReport(raw);
  if(raw?.schema&&String(raw.schema).startsWith('afp-planner-workspace'))throw Error('この作業JSONのバージョンには対応していません。');
@@ -370,14 +404,14 @@ function retainCandidates(field){
 window.AFPWorkspace={state,render,notice,rememberFocus,restoreFocus,decorateMap,busyChanged,placementChanged,startEquipment,placeEquipment,removeSelected,openDetails,configLoaded,exportField,exportSession,loadDocument,retainCandidates,renderEvaluation,showInputIssues};
 el('save').onclick=saveSession;returnMap.onclick=focusSelectedOnMap;
 coverageAction.onclick=()=>{if(!editingBlocked()&&selected!=null)window.AFPCoverage?.open(selected);};
-el('pwOpenObservation').onclick=()=>window.AFPObservation?.open();
+el('pwOpenObservation').onclick=()=>window.AFPSurveyOverlay?window.AFPSurveyOverlay.open({sourceId:selected}):window.AFPObservation?.open();
 el('pwCheck').onclick=()=>api.checkPlacement();
 el('pwOpenConnection').onclick=()=>api.openConnection();
 el('pwOpenFlow').onclick=()=>api.openFlow();
 el('pwOpenTemporal').onclick=()=>api.openTemporal();
 el('pwEvaluationDetails').onclick=()=>api.open();
 el('pwSavePrevious').onclick=()=>{if(!previousRecord)return;const url=URL.createObjectURL(new Blob([JSON.stringify(previousRecord.response.report,null,2)+'\n'],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='network-plan-previous.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-for(const [id,role] of [['pwAddSensor','sensor'],['pwAddRelay','relay'],['pwAddCollector','collector']])el(id).onclick=()=>startEquipment(role);
+for(const [id,role] of [['pwAddSite','site'],['pwAddSensor','sensor'],['pwAddRelay','relay'],['pwAddCollector','collector']])el(id).onclick=()=>startEquipment(role);
 el('pwCancelPlace').onclick=()=>{cancelPlace();notice('配置をキャンセルしました。');};
 el('pwUndo').onclick=undo;
 el('pwNodePicker').onchange=()=>choose(el('pwNodePicker').value===''?null:Number(el('pwNodePicker').value));

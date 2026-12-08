@@ -5,6 +5,7 @@ are inferred from missing data. The report is separate from the old E220 importe
 """
 import argparse
 import csv
+import io
 import json
 import math
 from collections import Counter, defaultdict
@@ -47,9 +48,14 @@ def number(value, low, high, field, optional=False):
     return n
 
 
-def read_session(directory):
-    directory = Path(directory)
-    meta = json.loads((directory/'session.json').read_text(encoding='utf-8-sig'))
+def read_session_data(meta, survey, completion=None, *, max_rows=200000):
+    """Validate one v3 session from memory; shared by the SD CLI and ZIP overlay.
+
+    ``survey`` is CSV text. A missing/malformed completion record is unconfirmed,
+    never proof of successful termination. The caller owns archive byte limits.
+    """
+    if not isinstance(meta, dict):
+        raise ValueError('Session metadata must be an object')
     if meta.get('schema') != 'afp-field-survey-3':
         raise ValueError('Expected afp-field-survey-3; use old importer for older sessions')
     selection = meta['radio_selection']
@@ -58,13 +64,13 @@ def read_session(directory):
     selected = MODES if selection in ('compare_all','dynamic') else MODES[1:] if selection == 'compare_espnow' else (selection,)
     sid = integer(meta['session_id'],1,2**32-1,'session_id')
     rows, seen = [], set()
-    with (directory/'survey.csv').open(encoding='utf-8-sig',newline='') as f:
+    with io.StringIO(survey, newline='') as f:
         reader = csv.DictReader(f,strict=True)
         if tuple(reader.fieldnames or ()) != BASE_FIELDS+NEW_FIELDS:
             raise ValueError('Unexpected v0.4 survey header')
         previous = None
         for raw in reader:
-            if len(rows) >= 200000 or None in raw or any(v is None for v in raw.values()):
+            if len(rows) >= max_rows or None in raw or any(v is None for v in raw.values()):
                 raise ValueError('CSV limit, incomplete row or extra fields')
             mode, result = raw['radio_mode'],raw['result']
             if mode not in selected or result not in RESULTS:
@@ -123,13 +129,20 @@ def read_session(directory):
                 elapsed_ms=at,completed_elapsed_ms=end,lat=lat,lon=lon,gnss_valid=valid,
                 uplink_rssi_dbm=up,downlink_rssi_dbm=down,rtt_ms=rtt,tx_submitted=submitted,
                 callback_fault=fault,mac_status=mac,frequency_mhz=freq,channel=channel,tx_setting_dbm=setting))
+    complete = bool(isinstance(completion,dict) and completion.get('status')=='complete' and
+                    type(completion.get('samples')) is int and completion['samples']==len(rows))
+    return meta,rows,complete
+
+
+def read_session(directory):
+    directory = Path(directory)
+    meta = json.loads((directory/'session.json').read_text(encoding='utf-8-sig'))
     completion = None
     try:
         completion = json.loads((directory/'completion.json').read_text(encoding='utf-8-sig'))
     except (FileNotFoundError,json.JSONDecodeError):
         pass
-    complete = bool(isinstance(completion,dict) and completion.get('status')=='complete' and completion.get('samples')==len(rows))
-    return meta,rows,complete
+    return read_session_data(meta, (directory/'survey.csv').read_text(encoding='utf-8-sig'), completion)
 
 
 def med(values):

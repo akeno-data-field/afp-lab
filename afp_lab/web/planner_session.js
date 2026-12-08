@@ -125,9 +125,18 @@
       requireValue(!seen.has(key), 'チェックポイントが重複しています。'); seen.add(key);
     }
   }
+  function observationOverlay(value) {
+    if (value === null) return;
+    keys(value, ['run_id', 'report_sha256', 'show', 'track', 'mode', 'selectedRowId', 'expanded']);
+    requireValue(run(value.run_id) && hash(value.report_sha256), '実測結果への参照が不正です。');
+    requireValue(['show', 'track', 'expanded'].every(key => typeof value[key] === 'boolean')
+      && ['all', 'lora', 'esp_now', 'esp_now_lr'].includes(value.mode), '実測の表示条件が不正です。');
+    requireValue(value.selectedRowId === null || typeof value.selectedRowId === 'string'
+      && /^(lora|esp_now|esp_now_lr):[0-9]{1,10}$/.test(value.selectedRowId), '選択した実測点が不正です。');
+  }
   function decode(raw) {
     requireValue(object(raw) && raw.schema === SCHEMA, '対応していない作業ファイルのバージョンです。');
-    keys(raw, ['schema', 'field', 'installed_ids', 'optional_candidate_ids', 'selected_id', 'evaluation', 'operation', 'design']);
+    keys(raw, ['schema', 'field', 'installed_ids', 'optional_candidate_ids', 'selected_id', 'evaluation', 'operation', 'design'], ['observation_overlay']);
     const value = copy(raw), editing = stateAPI.decodeField(value.field);
     const physical = new Set(editing.config.nodes.map(node => node.id));
     const geography = editing.config.geography;
@@ -157,6 +166,7 @@
     model(operation.capacity_model, new Set(profiles.map(profile => profile.id)));
     temporal(operation.temporal_settings, demands);
     design(value.design);
+    if (own(value, 'observation_overlay')) observationOverlay(value.observation_overlay);
     return {...value, editing};
   }
   function encode(input) {

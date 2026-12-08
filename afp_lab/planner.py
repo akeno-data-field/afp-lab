@@ -13,6 +13,7 @@ from .providers import MAP_PROVIDERS, DEM_PROVIDERS, provider_ids, create_dem
 
 from .paths import ROOT, WEB_ROOT
 from .observation_api import handle as handle_observation
+from .survey_overlay import OVERLAY_ROUTES, UPLOAD_ROUTES, handle as handle_survey_overlay
 from .radio_planner_api import RADIO_ROUTES, default_profiles, handle as handle_radio_comparison
 from .network_planner_api import NETWORK_ROUTES, handle as handle_network_plan
 OBS_ROUTES = ('/api/observation/preview','/api/observation/import','/api/observation/profile','/api/observation/compare','/api/observation/list','/api/observation/open')
@@ -107,6 +108,7 @@ class Handler(BaseHTTPRequestHandler):
         if p=='/': return self._send(200,(WEB_ROOT/'planner.html').read_bytes(),'text/html; charset=utf-8')
         if p=='/observation.js': return self._send(200,(WEB_ROOT/'observation.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/multi_radio.js': return self._send(200,(WEB_ROOT/'multi_radio.js').read_bytes(),'text/javascript; charset=utf-8')
+        if p=='/survey_overlay.js': return self._send(200,(WEB_ROOT/'survey_overlay.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/network_planner.js': return self._send(200,(WEB_ROOT/'network_planner.js').read_bytes(),'text/javascript; charset=utf-8')
         if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js'):
             return self._send(200,(WEB_ROOT/p[1:]).read_bytes(),'text/javascript; charset=utf-8')
@@ -121,13 +123,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or self.headers.get('Origin')!=self.server.origin or self.headers.get('X-AFP-Token')!=self.server.token:
             return self._json(403,{'error':'Local same-origin request required'})
         route=urlsplit(self.path).path
-        if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES):return self._json(404,{'error':'Not found'})
+        if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*OVERLAY_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES):return self._json(404,{'error':'Not found'})
         if self.headers.get_content_type()!='application/json':return self._json(415,{'error':'JSON required'})
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 1<=n<=(OBS_LIMIT if route in ('/api/observation/preview','/api/observation/import') else LIMIT):raise ValueError('Invalid request length')
+            if not 1<=n<=(OBS_LIMIT if route in ('/api/observation/preview','/api/observation/import',*UPLOAD_ROUTES) else LIMIT):raise ValueError('Invalid request length')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Expected JSON object')
+            if route in OVERLAY_ROUTES:
+                if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
+                try:return self._json(200,handle_survey_overlay(self.server,route,req))
+                finally:self.server.run_lock.release()
             if route in OBS_ROUTES:
                 if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
                 try:return self._json(200,handle_observation(self.server,route,req))

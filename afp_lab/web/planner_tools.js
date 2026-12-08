@@ -94,11 +94,12 @@ card('機器と周囲','選んだ機器を基準に、方式や場所による�
 card('接続評価の条件','最低マージンと無線プロファイルの仮定を確認・変更します。',existingButton('npGo','接続評価の条件'));
 card('機器の一覧','役割・対応方式・データ需要を、登録機器の一覧で編集します。',control('機器を一覧で編集',()=>api.openEquipment(),'pwToolEquipment'));
 card('比較の判断','採用候補を残した段階や、比較の前提へ戻ります。',existingButton('npDesignGo','段階別の判断を開く'));
-card('実測との比較','LoRa Field Surveyの記録を開き、測定条件と予測との差を確認します。',existingButton('obsGoImport','実測と予測を比べる'));
+card('実測を重ねる','三方式のField Survey ZIPを読み込み、一局の予測地図に測定点を重ねます。役割・通信需要の登録は不要です。',control('実測を重ねる',()=>window.AFPSurveyOverlay?.open({sourceId:selected}),'pwToolOverlay'));
 card('フィールドと地図','フィールド名、地形原点、地図表示などの共通設定です。',control('フィールド・地図の設定',()=>open('field'),'pwToolField'));
 const researchTools=make('details',undefined,'pw-tool-research');researchTools.append(make('summary','研究用の評価・従来の通信実験'));
 const researchActions=make('div',undefined,'pw-tool-actions');
 researchActions.append(control('LoRa予測の条件',()=>open('research',{section:'conditions'}),'pwToolLegacyConditions'),
+ existingButton('obsGoImport','LoRaの方向別損失・詳しい実測比較'),
  control('従来のLoRa通信実験',()=>open('research',{section:'experiment'}),'pwToolResearch'),
  existingButton('npOptimizeGo','経路・送信条件だけを比較'));
 researchTools.append(message(make('div'),'経路・送信条件の比較は、現在案の接続評価後に利用できます。設備の採否を含む比較は「案を比べる」から進めます。'),researchActions);catalog.append(researchTools);

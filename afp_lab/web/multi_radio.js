@@ -1,4 +1,4 @@
-/* Multi-radio comparison: frozen predictions, independent of E220 observations. */
+/* Multi-radio coverage: frozen predictions with an optional measured overlay. */
 (() => {
 'use strict';
 const names={lora:'LoRa',esp_now:'ESP-NOW',esp_now_lr:'ESP-NOW LR'};
@@ -24,6 +24,7 @@ const modeLabel=document.createElement('label');modeLabel.id='mrModeLabel';modeL
 const canvas=document.createElement('canvas');canvas.className='coverage-layer';canvas.style.zIndex='2';canvas.style.display='none';map.insertBefore(canvas,overlay);
 const style=document.createElement('style');style.textContent='#map.mr-active #overlay > svg{visibility:hidden} .mr-active-panel #obsInspector,.mr-active-panel #obsMapTools,.mr-active-panel .obs-map-legend{display:none} #mrPanel td,#mrPanel th,#mrDetail td,#mrDetail th{white-space:normal} #mrPanel textarea{box-sizing:border-box}';document.head.append(style);
 let defaults=null, report=null, selection=null, serial=0, directory='',rangeMode=null;
+let coverageRevision=0,notifiedContext='';
 let comparedProfiles=new Set(),profileCatalogReady=false;
 const el=id=>$(id), finite=Number.isFinite, cap=32_000_000;
 function info(msg,kind=''){el('mrStatus').textContent=msg;el('mrStatus').className='status'+(kind?' '+kind:'');}
@@ -56,6 +57,13 @@ function renderRequestContext(){
  const next=node?`次に計算する機器：N${node.id} ${node.label||''}。`:'次に計算する機器を選んでください。';
  el('mrRequestContext').textContent=next+(!report?' 範囲はまだ計算していません。':requestMatchesReport()?' 機器・格子・プロファイルの入力は保存結果と一致します。地形と予測値は保存時の結果です。':` 保存済み結果は N${frozen.id} ${frozen.label||''} の計算時の条件です。入力を変えただけでは地図は更新されません。`);
  el('mrMapStatus').textContent=active()?`保存済み予測：N${frozen.id} ${frozen.label||''} / ${modeResult()?label(modeResult().plan.radio_profile):report.results.length+'方式の比較'}${requestMatchesReport()?'':'（次に計算する入力とは別）'}`:'';
+ notifyCoverage();
+}
+function notifyCoverage(){
+ const n=cfg?.nodes.find(n=>n.id===Number(el('mrSource').value));
+ const signature=JSON.stringify([coverageRevision,rangeMode,active(),el('mrMode').value,n?.id,n?.lat,n?.lon,n?.antenna_m,el('mrHeight').value,el('mrProfiles').value,el('mrSingleProfile').value,el('mrPickMode').value]);
+ if(signature===notifiedContext)return;notifiedContext=signature;
+ window.dispatchEvent(new Event('afp:coverage-change'));
 }
 function updateProfileSelection(){
  const comparing=el('mrPickMode').value==='compare';el('mrSingleLabel').hidden=comparing;el('mrSingleEvidence').hidden=comparing;el('mrProfileChoices').hidden=!comparing;el('mrRun').textContent=comparing?'選んだ方式の範囲を比較':'この方式の範囲を計算';
@@ -113,7 +121,7 @@ function draw(){const w=map.clientWidth,h=map.clientHeight,dpr=Math.min(2,window
 function fitReport(){if(!report)return;const p=report.results[0].plan,a=p.source,s=p.radius_m+p.spacing_m/2,ne=covLatLon(a.x+s,a.y+s,p),sw=covLatLon(a.x-s,a.y-s,p);center={lat:a.lat,lon:a.lon};for(let z=18;z>=8;z--){const x=project(ne.lat,ne.lon,z),y=project(sw.lat,sw.lon,z);if((Math.abs(x[0]-y[0])<=map.clientWidth*.87&&Math.abs(x[1]-y[1])<=map.clientHeight*.87)||z===8){zoom=z;break;}}updateMap();}
 function clearSelection(){selection=null;serial++;el('mrDetail').hidden=true;el('mrProfile').setAttribute('hidden','');}
 function scrollToCoverageMap(){const tool=window.AFPTools?.current();if(tool==null||tool==='coverage')map.scrollIntoView({block:'start'});}
-function setReport(data,where){report=validateReport(data);directory=where;clearSelection();const profiles=report.results.map(r=>r.plan.radio_profile);el('mrMode').replaceChildren(...(profiles.length>1?[new Option('比較：基準以上の方式数','__all__')]:[]),...profiles.map(p=>new Option(label(p),p.id)));el('mrProfileMode').replaceChildren(...profiles.map(p=>new Option(label(p),p.id)));el('mrMargin').value=report.results[0].plan.stable_margin_db;el('mrEvidence').replaceChildren();for(const p of profiles){const d=document.createElement('p');d.className='small';d.textContent=`${label(p)} | ${p.status} | ${Object.entries(p.settings).map(([k,v])=>k+'='+v).join(' / ')} | ${p.source}`;el('mrEvidence').append(d);}const p=report.results[0].plan;el('mrFrozen').textContent=`保存条件：N${p.source.id} ${p.source.label} / ${p.source.lat.toFixed(6)}, ${p.source.lon.toFixed(6)} / 高さ ${p.source.antenna_m} → ${p.receiver_antenna_m} m / 半径 ${p.radius_m} m / 格子 ${p.spacing_m} m / ${report.results[0].source_kind==='gsi_dem'?'GSI DEM':'人工テスト地形'}。現在のFieldと一致するとは限りません。${directory?' 保存先：'+directory:''}`;el('mrOutput').hidden=false;el('mrShow').disabled=false;el('mrShow').checked=true;rangeMode='profiles';window.AFPNetwork?.activate(false);renderSummary();fitReport();}
+function setReport(data,where){report=validateReport(data);coverageRevision++;directory=where;clearSelection();const profiles=report.results.map(r=>r.plan.radio_profile);el('mrMode').replaceChildren(...(profiles.length>1?[new Option('比較：基準以上の方式数','__all__')]:[]),...profiles.map(p=>new Option(label(p),p.id)));el('mrProfileMode').replaceChildren(...profiles.map(p=>new Option(label(p),p.id)));el('mrMargin').value=report.results[0].plan.stable_margin_db;el('mrEvidence').replaceChildren();for(const p of profiles){const d=document.createElement('p');d.className='small';d.textContent=`${label(p)} | ${p.status} | ${Object.entries(p.settings).map(([k,v])=>k+'='+v).join(' / ')} | ${p.source}`;el('mrEvidence').append(d);}const p=report.results[0].plan;el('mrFrozen').textContent=`保存条件：N${p.source.id} ${p.source.label} / ${p.source.lat.toFixed(6)}, ${p.source.lon.toFixed(6)} / 高さ ${p.source.antenna_m} → ${p.receiver_antenna_m} m / 半径 ${p.radius_m} m / 格子 ${p.spacing_m} m / ${report.results[0].source_kind==='gsi_dem'?'GSI DEM':'人工テスト地形'}。現在のFieldと一致するとは限りません。${directory?' 保存先：'+directory:''}`;el('mrOutput').hidden=false;el('mrShow').disabled=false;el('mrShow').checked=true;rangeMode='profiles';window.AFPNetwork?.activate(false);renderSummary();fitReport();}
 async function profile(){if(!selection||!report)return;const r=report.results.find(r=>r.plan.radio_profile.id===el('mrProfileMode').value),{row,col}=selection,c=cellAt(r,row,col),s=++serial;el('mrProfile').setAttribute('hidden','');if(!c||c.unknown){el('mrProfileNote').textContent='この地点の断面は未計算です。';return;}el('mrProfileNote').textContent='キャッシュから保存時の断面を検証中…';try{const v=await covPost('/api/radio-comparison/profile',{plan:r.plan,row,col,cell:c,source_kind:r.source_kind,tiles:r.tiles});if(s!==serial)return;drawCoverageProfile(v.link,el('mrProfile'));el('mrProfileNote').textContent=`${label(r.plan.radio_profile)} / 回折 ${v.link.diffraction_db.toFixed(1)} dB / 青：直線伝搬・第1フレネルゾーン60%（未校正の予測）`;}catch(e){if(s===serial)el('mrProfileNote').textContent='断面を復元できません：'+e.message;}}
 function inspect(pos){const p=report.results[0].plan,x=EARTH*(pos.lon-p.origin_lon)*Math.PI/180*Math.cos(p.origin_lat*Math.PI/180),y=EARTH*(pos.lat-p.origin_lat)*Math.PI/180,row=p.center_index-Math.round((y-p.source.y)/p.spacing_m),col=p.center_index+Math.round((x-p.source.x)/p.spacing_m);if(!cellAt(report.results[0],row,col)){clearSelection();draw();return;}selection={row,col};const b=covBounds(p,row,col),g=covLatLon(b.x,b.y,p);el('mrPoint').textContent=`格子中心 ${g.lat.toFixed(6)}, ${g.lon.toFixed(6)} / ${Math.hypot(b.x-p.source.x,b.y-p.source.y).toFixed(1)} m`;el('mrCells').replaceChildren();for(const r of report.results){const c=cellAt(r,row,col);tabRow(el('mrCells'),[label(r.plan.radio_profile),c?.unknown?'不明':c.rssi_dbm.toFixed(1),r.plan.settings.sensitivity_dbm,c?.unknown?'不明':c.margin_db.toFixed(1)]);}if(modeResult())el('mrProfileMode').value=modeResult().plan.radio_profile.id;el('mrDetail').hidden=false;draw();profile();}
 function sources(){if(!cfg)return;const old=Number(el('mrSource').value);el('mrSource').replaceChildren(...cfg.nodes.map(n=>new Option(`N${n.id} ${n.label||''}`,n.id)));el('mrSource').value=cfg.nodes.some(n=>n.id===old)?old:coverageSourceId??cfg.nodes[0]?.id??'';updateProfileSelection();}
@@ -150,6 +158,36 @@ function restoreDisplay(value){
  if(!value||![null,'profiles','observation'].includes(value.mode)||typeof value.showProfiles!=='boolean'||typeof value.showObservation!=='boolean')return false;
  rangeMode=value.mode;el('mrShow').checked=value.showProfiles&&!!report;el('coverageShow').checked=value.showObservation&&!!coverage;draw();return true;
 }
-window.AFPCoverage={open:openCoverage,activate:activateCoverage,state:coverageState,captureDisplay,restoreDisplay};
+// Keep imported observations independent of the editable Field and expose only
+// explicit operations. Changing display mode never starts a calculation.
+function overlayContext(){
+ let profiles=[],chosen=[];try{profiles=draftProfiles();chosen=selectedProfiles();}catch(_){/* An incomplete draft is not a prediction. */}
+ const frozen=active()?report?.results[0].plan:null;
+ const draftSource=cfg?.nodes.find(n=>n.id===Number(el('mrSource').value))??null;
+ const source=frozen?.source??draftSource;
+ return {active:active(),rangeMode,source:source?{id:source.id,label:source.label||'',lat:source.lat,lon:source.lon,antenna_m:source.antenna_m??2}:null,
+  report,displayedProfile:active()?modeResult()?.plan.radio_profile??null:null,profiles,selectedProfiles:chosen,
+  receiverAntennaM:frozen?.receiver_antenna_m??el('mrHeight').valueAsNumber,draftReceiverAntennaM:el('mrHeight').valueAsNumber,
+  draftSource:draftSource?{id:draftSource.id,label:draftSource.label||'',lat:draftSource.lat,lon:draftSource.lon,antenna_m:draftSource.antenna_m??2}:null,inputsMatch:requestMatchesReport()};
+}
+function selectTechnology(mode){
+ assert(Object.hasOwn(names,mode),'実測の通信方式を確認してください。');
+ const saved=report?.results.find(r=>r.plan.radio_profile.technology===mode);
+ rangeMode='profiles';clearSelection();
+ if(saved){el('mrMode').value=saved.plan.radio_profile.id;el('mrProfileMode').value=saved.plan.radio_profile.id;el('mrShow').checked=true;renderLegend();}
+ else{el('mrShow').checked=false;try{const p=draftProfiles().find(p=>p.technology===mode);if(p){el('mrPickMode').value='single';el('mrSingleProfile').value=p.id;updateProfileSelection();}}catch(_){}}
+ window.AFPNetwork?.activate(false);updateMap();notifyCoverage();return !!saved;
+}
+function useObservationSettings(recorded){
+ const list=draftProfiles();let changed=false;
+ for(const p of list){const value=recorded?.[p.technology]?.frequency_mhz;if(validNum(value,100,6000)&&p.settings.frequency_mhz!==value){p.settings.frequency_mhz=value;p.status='hypothesis';p.source+=' / 周波数は読み込んだ測定記録に合わせて設定';changed=true;}}
+ if(changed){el('mrProfiles').value=JSON.stringify(list,null,2);renderProfileChoices();info('記録された周波数を次回の予測条件に反映しました。固定局の送信出力・感度・利得は条件欄で確認し、計算を実行してください。');}
+ return changed;
+}
+function showMeasuredOnly(){
+ rangeMode='profiles';el('mrShow').checked=false;clearSelection();
+ window.AFPNetwork?.activate(false);updateMap();notifyCoverage();
+}
+window.AFPCoverage={open:openCoverage,activate:activateCoverage,state:coverageState,captureDisplay,restoreDisplay,overlayContext,selectTechnology,useObservationSettings,showMeasuredOnly};
 (async()=>{try{const response=await fetch('/api/radio-profiles');if(!response.ok)throw Error('初期プロファイル取得失敗');defaults=await response.json();el('mrProfiles').value=JSON.stringify(defaults,null,2);renderProfileChoices({reset:true});el('mrControls').disabled=busy;sources();info('基準端末とプロファイルを選び、範囲を計算します。開くだけでは計算しません。');}catch(e){info(e.message,'error');}})();
 })();

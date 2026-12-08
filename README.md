@@ -28,6 +28,8 @@ Open the [sample layout](configs/network_planning/example-field.json) and try th
 2. **Check** — Press **配置を確認** (Check placement) to evaluate paths from data sources to collectors. Select any problem equipment and revise it in place.
 3. **Compare and keep** — When needed, use **案を比べる** (Compare plans) to evaluate alternatives, preview them on the map and adopt one. **作業を保存** (Save workspace) lets you resume later.
 
+**For a single test station**, add **＋ 測定・設置地点**, open its coverage view, and use **実測を重ねる** to place Field Survey ZIP measurements over LoRa, ESP-NOW or LR predictions. Network roles, data demand and a registered mobile node are not required.
+
 If the browser does not open, visit <http://127.0.0.1:8765/>. Stop with `Ctrl+C`. Internet access is required for uncached background map and elevation data.
 
 → [User guide](docs/usage.md) — basic workflow, purpose-specific tools, saving and reopening, and CLI
@@ -42,7 +44,7 @@ Work with the map and your equipment, opening evaluation tools only when needed.
 | Can the data reach a collector? | **配置を確認 / 経路・接続を調べる** (Check placement / inspect paths) — direct and relayed routes, link margins and terrain sections. |
 | Can the network carry the combined data? | **通信量・容量を確認 / 時間の評価へ** (Capacity / time evaluation) — incoming and outgoing flow, radio load, queues and delay. |
 | Which layout should we adopt? | **案を比べる** (Compare plans) — narrow equipment, route and operational alternatives in stages; preview and adopt evaluated representative plans. |
-| Do actual links match predictions? | **実測と予測** (Measurements and predictions) — compare LoRa field survey records with predictions. ESP-NOW CSV analysis is a [separate tool](docs/espnow-survey.md). |
+| Do actual links match predictions? | **実測を重ねる** — import mixed Field Survey v1/v2/v3 ZIPs, select a session and radio, overlay measured points, and explicitly evaluate the actual positions. Detailed legacy LoRa loss analysis remains in the research tools. Standalone ATOM ESP-NOW CSV analysis is a [separate tool](docs/espnow-survey.md). |
 
 Evaluation inputs and results remain local and can be reproduced or inspected through JSON and CLI interfaces. Plan comparison presents trade-offs for human decisions, rather than choosing a single opaque optimum. See [network planning and optimization](docs/network-planning.md).
 
@@ -79,7 +81,7 @@ Compare ACKs, collisions and transmission timing across eight bundled scenarios.
 | [User guide](docs/usage.md) · [Network planning](docs/network-planning.md) | UI, CLI, model assumptions, AI-friendly inputs and outputs |
 | [Architecture](docs/architecture.md) · [Design evolution (EN)](docs/design-evolution.md) / [JA](docs/design-evolution.ja.md) | Implemented contracts and the history of design decisions |
 | [Protocol research](docs/protocol-research.md) · [Application research](docs/application-research.md) · [Physical implementation](docs/physical-implementation.md) | Research objectives and experiment plans |
-| [LoRa measurements](docs/observation-v08.md) · [ESP-NOW surveys](docs/espnow-survey.md) | Measurement records and comparison with predictions |
+| [Field measurements](docs/observation-v08.md) · [ESP-NOW surveys](docs/espnow-survey.md) | Measurement records and comparison with predictions |
 | [Firmware](firmware/README.md) · [Protocol contract](firmware/PROTOCOL.md) · [E220 research](docs/e220-research.md) | Physical prototypes, setup and verification |
 | [Validation](docs/validation.md) · [Historical documents](docs/history/README.md) | Evidence, limitations and past experiments |
 | [Contributing](CONTRIBUTING.md) · [Data, attribution and privacy](docs/data-and-privacy.md) | How to contribute and what can be shared |

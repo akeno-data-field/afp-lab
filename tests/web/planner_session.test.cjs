@@ -160,3 +160,37 @@ test('decoded and encoded workspaces do not retain mutable aliases into their in
   assert.equal(encoded.design.draft.routes.length, 2);
   assert.equal(input.operation.capacity_model.profiles['radio-a'].bit_rate_bps, 1000000);
 });
+
+test('a single unconfigured site can save an observation reference without a network evaluation', () => {
+  const input = workspace();
+  input.field.nodes = [input.field.nodes[0]];
+  delete input.field.network; delete input.field.network_profiles; delete input.field.planner;
+  input.installed_ids = []; input.optional_candidate_ids = []; input.selected_id = 1;
+  input.evaluation = null; input.design = null;
+  input.operation = {selections: null, capacity_model: null, capacity_draft: null, temporal_settings: null};
+  input.observation_overlay = {run_id: '20261208T120000Z-aabbccdd', report_sha256: 'd'.repeat(64),
+    show: true, track: true, mode: 'esp_now_lr', selectedRowId: 'esp_now_lr:12', expanded: false};
+  const encoded = encode(input), restored = decode(encoded);
+  assert.deepEqual(restored.observation_overlay, input.observation_overlay);
+  assert.deepEqual(restored.field.nodes, input.field.nodes);
+  assert.equal(restored.evaluation, null);
+  assert.equal(restored.field.network, undefined);
+  assert.deepEqual(encode(restored), encoded);
+});
+
+test('observation workspace references reject embedded data and malformed identities', () => {
+  const original = workspace();
+  original.observation_overlay = {run_id: '20261208T120000Z-aabbccdd', report_sha256: 'd'.repeat(64),
+    show: true, track: true, mode: 'lora', selectedRowId: null, expanded: true};
+  for (const mutate of [
+    value => {value.run_id = '../observations';},
+    value => {value.report_sha256 = 'unknown';},
+    value => {value.report = {rows: []};},
+    value => {value.mode = 'wifi';},
+    value => {value.show = 1;},
+    value => {value.selectedRowId = 'lora:<script>';}
+  ]) {const invalid = clone(original); mutate(invalid.observation_overlay); assert.throws(() => encode(invalid));}
+  const restored = decode(encode(original)); restored.observation_overlay.show = false;
+  assert.equal(original.observation_overlay.show, true);
+  assert.equal(decode(encode({...original, observation_overlay: null})).observation_overlay, null);
+});
