@@ -109,7 +109,7 @@ SessionLogger::SessionLogger()
 
 bool SessionLogger::beginSd() {
   if (active_) return healthy_;
-  // Cap radio is deliberately unused. Deselect before SPI clocks are driven.
+  // Retain legacy SPI CS deselection; no Cap radio is required or initialized.
   pinMode(kSx1262Cs, OUTPUT);
   digitalWrite(kSx1262Cs, HIGH);
   pinMode(kSdCs, OUTPUT);
@@ -147,22 +147,42 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
   if (!survey_ || !track_ || !events_) return fail("CSV open failed");
   startedMs_ = lastFlushMs_ = nowMs;
   samplesWritten_ = 0;
+  multiRadio_ = info.multiRadio;
   active_ = true;
-  if (!write(survey_, "utc,elapsed_ms,node_id,peer_id,seq,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,uplink_rssi_dbm,downlink_rssi_dbm,rtt_ms,result,session_id,completed_elapsed_ms,tx_submitted,ping_acked,utc_valid,alt_valid,speed_valid,utc_source,utc_sync_age_ms,mobile_battery_mv_at_completion,mobile_battery_pct_at_completion,fixed_boot_id,fixed_uptime_s,fixed_keepalive,fixed_battery_mv\n") ||
+  if (!write(survey_, "utc,elapsed_ms,node_id,peer_id,seq,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,uplink_rssi_dbm,downlink_rssi_dbm,rtt_ms,result,session_id,completed_elapsed_ms,tx_submitted,ping_acked,utc_valid,alt_valid,speed_valid,utc_source,utc_sync_age_ms,mobile_battery_mv_at_completion,mobile_battery_pct_at_completion,fixed_boot_id,fixed_uptime_s,fixed_keepalive,fixed_battery_mv") ||
+      !write(survey_, multiRadio_ ? ",radio_mode,comparison_cycle_id,frequency_mhz,channel,requested_phy_rate,tx_setting_dbm,tx_setting_source,mac_status,callback_fault\n" : "\n") ||
       !write(track_, "utc,elapsed_ms,lat,lon,alt_m,speed_kmh,satellites,gnss_valid,fix_age_ms,utc_valid,alt_valid,speed_valid,utc_source,utc_sync_age_ms,mobile_battery_mv,mobile_battery_pct\n") ||
       !write(events_, "utc,elapsed_ms,event,lat,lon,gnss_valid,fix_age_ms,detail,utc_source,utc_sync_age_ms\n")) return false;
 
   char revision[192];
   if (!jsonString(info.firmwareRevision, revision, sizeof(revision)))
     return fail("Firmware revision too long");
-  char metadata[2300];
+  char metadata[3400];
+  char extra[1080] = {};
+  if (multiRadio_) {
+    char selection[64], cap[20] = "null";
+    if (!jsonString(info.radioSelection, selection, sizeof(selection))) return fail("Invalid radio selection");
+    if (info.espCapKnown) snprintf(cap,sizeof(cap),"%d",int(info.espCapQdbm));
+    const int count = snprintf(extra,sizeof(extra),
+      "  \"radio_selection\": \"%s\",\n"
+      "  \"e220_version_register\": %u,\n"
+      "  \"gnss_uart_baud\": %lu,\n"
+      "  \"gnss_uart_policy\": \"%s\",\n"
+      "  \"gnss_baud_confirmed_at_start\": %s,\n"
+      "  \"esp_now\": {\"ready\": %s, \"channel\": 1, \"frequency_mhz\": 2412, \"tx_cap_qdbm\": %s, \"normal_requested_bps\": 1000000, \"lr_requested_bps\": 250000, \"phy_verified\": false},\n"
+      "  \"per_mode_timing_ms\": {\"lora\": [10000,15000], \"esp_now\": [10000,1500], \"esp_now_lr\": [10000,1500]},\n"
+      "  \"comparison_policy\": \"sequential; one pending attempt; mode order is the selected subset of LoRa/NOW/LR; switches end partial cycles; no catch-up\",\n",
+      selection, static_cast<unsigned>(info.e220Version), static_cast<unsigned long>(info.gnssBaud), info.gnssAuto?"auto":"manual", info.gnssDetected?"true":"false", info.espReady?"true":"false",cap);
+    if (count < 0 || static_cast<size_t>(count) >= sizeof(extra)) return fail("Metadata buffer overflow");
+  }
   // Never disclose the module key; the hardware readback cannot reveal it.
   const int n = snprintf(metadata, sizeof(metadata),
-      "{\n  \"schema\": \"afp-field-survey-2\",\n"
+      "{\n  \"schema\": \"%s\",\n"
       "  \"firmware_revision\": \"%s\",\n  \"session_id\": %lu,\n"
       "  \"node_id\": %u, \"peer_id\": %u,\n"
       "  \"board\": \"M5Stack Cardputer-Adv\",\n"
-      "  \"gnss\": \"Cap LoRa-1262 ATGM336H\",\n"
+      "  \"gnss\": \"%s\",\n"
+      "%s"
       "  \"boot_monotonic_start_ms\": %llu,\n"
       "  \"measurement_interval_ms\": %lu, \"response_timeout_ms\": %lu,\n"
       "  \"gnss_track_interval_ms\": 1000, \"max_fix_age_ms\": %lu,\n"
@@ -181,7 +201,9 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
       "    \"registers_00_to_05_hex\": \"%02X%02X%02X%02X%02X%02X\",\n"
       "    \"key_registers_06_07\": \"not logged; not readable\"},\n"
       "  \"storage\": {\"flush_interval_ms\": %lu, \"power_loss_durability_guaranteed\": false}\n}\n",
+      multiRadio_ ? "afp-field-survey-3" : "afp-field-survey-2",
       revision, static_cast<unsigned long>(info.sessionId), info.nodeId, info.peerId,
+      multiRadio_ ? "NMEA UART (Cap or external; physical source unknown)" : "Cap LoRa-1262 ATGM336H", extra,
       static_cast<unsigned long long>(nowMs), static_cast<unsigned long>(info.intervalMs),
       static_cast<unsigned long>(info.responseTimeoutMs), static_cast<unsigned long>(info.maxFixAgeMs),
       info.compactAck ? (info.requestStatus ? "compact_status" : "compact_ack") : "legacy_pong",
@@ -214,7 +236,7 @@ bool SessionLogger::write(File& file, const char* text) {
   return true;
 }
 
-bool SessionLogger::logSample(const survey::Sample& sample, int batteryMv, int batteryPercent) {
+bool SessionLogger::logSample(const survey::Sample& sample, int batteryMv, int batteryPercent, const RadioObservation& radio) {
   if (!recording()) return false;
   Row row;
   utc(row, sample.fix);
@@ -234,6 +256,15 @@ bool SessionLogger::logSample(const survey::Sample& sample, int batteryMv, int b
     row.integer(sample.fixedBootId); row.integer(sample.fixedUptimeS); row.flag(sample.fixedKeepAlive);
     row.empty(); // TailBat voltage is not observable in this hardware.
   } else { row.empty(); row.empty(); row.empty(); row.empty(); }
+  if (multiRadio_) {
+    row.text(radio.mode); row.integer(radio.cycleId);
+    if (radio.frequencyMhz > 0) row.number(radio.frequencyMhz,3); else row.empty();
+    row.integer(radio.channel); row.text(radio.phy);
+    if (radio.txCapKnown) row.number(radio.txCapDbm,2); else row.empty();
+    row.text(radio.txSettingSource);
+    if (radio.macStatus >= 0) row.integer(radio.macStatus); else row.empty();
+    row.flag(radio.callbackFault);
+  }
   if (!write(survey_, row.finish())) return false;
   ++samplesWritten_;
   return true;

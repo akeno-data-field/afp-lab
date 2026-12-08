@@ -28,6 +28,8 @@ python -m afp_lab.planner --config configs/network_planning/example-field.json -
 2. **確かめる** — **配置を確認**を押し、観測端末から収集拠点までの接続見込みを見る。問題があれば、その機器を選んで修正する。
 3. **比べる・残す** — 必要に応じて**案を比べる**から候補を評価し、地図で比較・採用する。**作業を保存**で続きから再開できる。
 
+**固定局一つから調べる場合**は、**＋ 測定・設置地点**を置き、到達範囲の画面で**実測を重ねる**を開きます。Field SurveyのZIPを読み込み、LoRa・ESP-NOW・LRの実測を予測地図に表示できます。通信網の役割・通信需要・移動局の登録は不要です。
+
 ブラウザが開かない場合は <http://127.0.0.1:8765/>。終了は `Ctrl+C`。未キャッシュの地図・標高の取得にはインターネット接続が必要です。
 
 → [操作ガイド](docs/usage.md) — 基本操作、目的別ツール、保存・再開、CLI
@@ -42,7 +44,7 @@ python -m afp_lab.planner --config configs/network_planning/example-field.json -
 | 収集拠点までデータを運べるか | **配置を確認**／**経路・接続を調べる** — 中継を含む経路、通信余裕、地形断面 |
 | データが集中しても運べるか | **通信量・容量を確認**／**時間の評価へ** — 流入・流出、無線の負荷、送信待ち、遅延 |
 | どの配置案を採用するか | **案を比べる** — 設置候補・経路・運用条件を段階的に比較し、評価済みの代表案をプレビュー・採用 |
-| 実際の通信は予測と一致するか | **実測と予測** — LoRaの測定記録と予測を比較する。ESP-NOWのCSV評価は[別ツール](docs/espnow-survey.md) |
+| 実際の通信は予測と一致するか | **実測を重ねる** — Field Survey v1/v2/v3混在ZIPから測定・方式を選び、実測点を重ねる。実際の測定位置での予測も明示的に実行できる。従来のLoRa損失分析は研究用ツールに維持。単独のATOM ESP-NOW CSV評価は[別ツール](docs/espnow-survey.md) |
 
 評価条件と結果はローカルで管理し、JSONやCLIで再現・検討できます。配置案の比較は、一つの最適解を自動決定するのではなく、条件と得失を見て人が選ぶためのものです。詳細は[通信網設計・最適化](docs/network-planning.md)。
 
@@ -79,7 +81,7 @@ python -m afp_lab.lab --out experiments/demo --open
 | [操作ガイド](docs/usage.md)・[通信網設計・最適化](docs/network-planning.md) | UI、CLI、モデルの前提、AIフレンドリーな入出力 |
 | [アーキテクチャ](docs/architecture.md)・[設計の進化（JA）](docs/design-evolution.ja.md) / [EN](docs/design-evolution.md) | 実装仕様と設計判断の歴史 |
 | [通信プロトコル](docs/protocol-research.md)・[アプリケーション](docs/application-research.md)・[実機実装](docs/physical-implementation.md) | 研究目標と実験計画 |
-| [LoRa実測](docs/observation-v08.md)・[ESP-NOW実測](docs/espnow-survey.md) | 記録・予測比較の方法 |
+| [Field Survey実測](docs/observation-v08.md)・[ESP-NOW実測](docs/espnow-survey.md) | 記録・予測比較の方法 |
 | [ファームウェア](firmware/README.md)・[通信仕様](firmware/PROTOCOL.md)・[E220調査](docs/e220-research.md) | 実機の試作、設定、検証方法 |
 | [検証記録](docs/validation.md)・[歴史資料](docs/history/README.md) | 確認済みの範囲と過去の実験 |
 | [参加ガイド](CONTRIBUTING.md)・[データ・出典・プライバシー](docs/data-and-privacy.md) | 開発・実験の参加方法、公開範囲 |

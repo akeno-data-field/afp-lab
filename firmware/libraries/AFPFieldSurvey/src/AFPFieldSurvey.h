@@ -93,7 +93,9 @@ class SurveyEngine : public NodeListener {
   bool start(uint64_t nowMs, uint32_t sessionId);
   // Stops new requests; existing request finishes normally (response/timeout).
   void requestStop();
-  void update(uint64_t nowMs, const GnssFix& latestFix);
+  void update(uint64_t nowMs, const GnssFix& latestFix, bool allowNew = true);
+  // Local adapter fault: unknown RF outcome, excluded from delivery denominator.
+  void abortLocal(uint64_t nowMs);
   bool running() const { return running_; }
   bool pending() const { return pending_; }
   bool stopped() const { return !running_ && !pending_; }

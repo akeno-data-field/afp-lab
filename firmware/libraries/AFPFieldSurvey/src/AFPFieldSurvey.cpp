@@ -126,10 +126,14 @@ void SurveyEngine::beginMeasurement(uint64_t nowMs, const GnssFix& fix) {
     complete(Result::TxRejected, nowMs);
 }
 
-void SurveyEngine::update(uint64_t nowMs, const GnssFix& fix) {
+void SurveyEngine::update(uint64_t nowMs, const GnssFix& fix, bool allowNew) {
   if (pending_ && nowMs - active_.startedMs >= config_.responseTimeoutMs)
     complete(active_.txSubmitted ? Result::Timeout : Result::TxError, nowMs);
-  if (running_ && !pending_ && nowMs >= nextDueMs_) beginMeasurement(nowMs, fix);
+  if (allowNew && running_ && !pending_ && nowMs >= nextDueMs_) beginMeasurement(nowMs, fix);
+}
+
+void SurveyEngine::abortLocal(uint64_t nowMs) {
+  if (pending_) complete(Result::TxError, nowMs);
 }
 
 void SurveyEngine::complete(Result result, uint64_t nowMs) {

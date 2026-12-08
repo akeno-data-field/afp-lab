@@ -83,10 +83,14 @@ Gnss::Gnss(HardwareSerial& serial)
   sentence_[0] = '\0';
 }
 
-void Gnss::begin() {
+void Gnss::begin(uint32_t baud) {
   // GNSS UART and E220 UART are separate. No commands change receiver mode.
-  serial_.setRxBufferSize(2048);
-  serial_.begin(kGnssBaud, SERIAL_8N1, kGnssRx, kGnssTx);
+  // Reconfiguration never clears the UTC anchor or invents a fix.
+  collecting_ = false; sentenceLength_ = 0;
+  if (uartStarted_) { for (size_t i=0; i<2048 && serial_.available()>0; ++i) serial_.read(); }
+  else serial_.setRxBufferSize(2048);
+  uartStarted_ = true;
+  serial_.begin(baud, SERIAL_8N1, kGnssRx, kGnssTx);
 }
 
 void Gnss::poll(uint64_t nowMs) {
@@ -154,6 +158,7 @@ void Gnss::parseSentence(uint64_t nowMs) {
       !strchr("PNABL", fields[0][1])) return;
   const char* type = fields[0] + 2;
   if (!strcmp(type, "RMC") && count > 9) {
+    ++nmeaCount_;
     haveRmc_ = true;
     rmcAtMs_ = nowMs;
     fix_.locationValid = fields[2][0] == 'A' && fields[2][1] == '\0' &&
@@ -172,6 +177,7 @@ void Gnss::parseSentence(uint64_t nowMs) {
     if (fix_.speedValid) fix_.speedKmh = static_cast<float>(gps_.speed.kmph());
     if (!fix_.locationValid) fix_.altitudeValid = false;
   } else if (!strcmp(type, "GGA") && count > 10) {
+    ++nmeaCount_;
     haveGga_ = true;
     ggaAtMs_ = nowMs;
     double quality, altitude, satellites;

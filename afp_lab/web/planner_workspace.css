@@ -1004,10 +1004,10 @@ body.pw-previewing #plannerWorkspace .pw-map-region .mapwrap {
   background: #e4ece1;
 }
 
-#plannerWorkspace #map .node.pw-unconfigured {
-  background: #fff4de;
-  color: #6e4d18;
-  border-color: #9f7d45;
+#plannerWorkspace #map .node.pw-site {
+  background: #eaf0f2;
+  color: #405866;
+  border-color: #8da1aa;
   opacity: 1;
 }
 

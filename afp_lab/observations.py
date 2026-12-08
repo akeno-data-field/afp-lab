@@ -69,6 +69,7 @@ def radio(raw):
     if not isinstance(h,str) or len(h)!=12: return {}
     try: r=bytes.fromhex(h)
     except ValueError: return {}
+    if len(r)!=6: return {}
     code=r[2]&31; bw=code&3; sf=5+(code>>2); ch=r[4]
     if bw>2 or sf>(9,10,11)[bw] or ch>(37,36,30)[bw]: return {}
     return dict(registers=h.upper(),reg03=f'0x{r[3]:02X}',frequency_mhz=(920600+100*bw+200*ch)/1000,sf=sf,bw_khz=(125,250,500)[bw],channel=ch,profile_source=raw.get('profile_source','unknown'),live_verified=raw.get('live_radio_configuration_verified',False))
@@ -87,7 +88,12 @@ def csv_rows(data,limit):
 
 
 def sessions(raw):
-    f=files(raw); result=[]
+    return sessions_from_files(files(raw))
+
+
+def sessions_from_files(f):
+    """Validate legacy sessions from an already checked in-memory ZIP member map."""
+    result=[]
     for key in sorted(f):
         if PurePosixPath(key).name!='session.json': continue
         root=PurePosixPath(key).parent
