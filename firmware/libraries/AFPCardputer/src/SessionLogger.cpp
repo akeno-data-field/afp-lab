@@ -158,20 +158,21 @@ bool SessionLogger::beginSession(const SessionInfo& info, uint64_t nowMs) {
   if (!jsonString(info.firmwareRevision, revision, sizeof(revision)))
     return fail("Firmware revision too long");
   char metadata[3400];
-  char extra[880] = {};
+  char extra[1080] = {};
   if (multiRadio_) {
     char selection[64], cap[20] = "null";
     if (!jsonString(info.radioSelection, selection, sizeof(selection))) return fail("Invalid radio selection");
     if (info.espCapKnown) snprintf(cap,sizeof(cap),"%d",int(info.espCapQdbm));
     const int count = snprintf(extra,sizeof(extra),
       "  \"radio_selection\": \"%s\",\n"
+      "  \"e220_version_register\": %u,\n"
       "  \"gnss_uart_baud\": %lu,\n"
       "  \"gnss_uart_policy\": \"%s\",\n"
       "  \"gnss_baud_confirmed_at_start\": %s,\n"
       "  \"esp_now\": {\"ready\": %s, \"channel\": 1, \"frequency_mhz\": 2412, \"tx_cap_qdbm\": %s, \"normal_requested_bps\": 1000000, \"lr_requested_bps\": 250000, \"phy_verified\": false},\n"
       "  \"per_mode_timing_ms\": {\"lora\": [10000,15000], \"esp_now\": [10000,1500], \"esp_now_lr\": [10000,1500]},\n"
-      "  \"comparison_policy\": \"sequential; one pending attempt; mode order is the selected subset of LoRa/NOW/LR; no catch-up\",\n",
-      selection, static_cast<unsigned long>(info.gnssBaud), info.gnssAuto?"auto":"manual", info.gnssDetected?"true":"false", info.espReady?"true":"false",cap);
+      "  \"comparison_policy\": \"sequential; one pending attempt; mode order is the selected subset of LoRa/NOW/LR; switches end partial cycles; no catch-up\",\n",
+      selection, static_cast<unsigned>(info.e220Version), static_cast<unsigned long>(info.gnssBaud), info.gnssAuto?"auto":"manual", info.gnssDetected?"true":"false", info.espReady?"true":"false",cap);
     if (count < 0 || static_cast<size_t>(count) >= sizeof(extra)) return fail("Metadata buffer overflow");
   }
   // Never disclose the module key; the hardware readback cannot reveal it.

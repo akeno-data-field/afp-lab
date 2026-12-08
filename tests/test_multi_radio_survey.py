@@ -35,5 +35,12 @@ class TestMultiRadio(unittest.TestCase):
         self.write([self.row('esp_now',1,1,0,'SUCCESS'),self.row('esp_now_lr',1,1,100,'TIMEOUT'),self.row('esp_now',2,2,10000,'SUCCESS')])
         report=summarize(*read_session(self.path));self.assertEqual(report['modes']['lora']['recorded'],0);self.assertEqual(report['modes']['esp_now']['known_outcomes'],2)
         self.write([self.row('lora',1,1,0,'SUCCESS')]);self.assertRaises(ValueError,read_session,self.path)
+    def test_dynamic_switch_partial_cycles(self):
+        meta=json.loads((self.path/'session.json').read_text());meta['radio_selection']='dynamic'
+        (self.path/'session.json').write_text(json.dumps(meta))
+        rows=[self.row('esp_now',1,1,0,'SUCCESS'),self.row('lora',2,1,100,'SUCCESS'),self.row('esp_now',2,2,200,'TIMEOUT'),self.row('esp_now_lr',3,1,300,'SUCCESS')]
+        self.write(rows);report=summarize(*read_session(self.path));self.assertEqual(len(report['cycles']),3)
+        self.write(rows+[self.row('lora',3,2,400,'SUCCESS')]);self.assertRaises(ValueError,read_session,self.path)
+        self.write(rows+[self.row('lora',5,2,400,'SUCCESS')]);self.assertRaises(ValueError,read_session,self.path)
     def test_missing_gps_not_zero(self):
         self.write([self.row('lora',1,1,0,'SUCCESS')]);self.assertIsNone(read_session(self.path)[1][0]['lat'])

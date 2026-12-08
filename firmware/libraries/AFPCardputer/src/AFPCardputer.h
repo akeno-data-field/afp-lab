@@ -59,6 +59,7 @@ struct SessionInfo {
   const char* radioSelection = "lora";
   uint32_t gnssBaud = 115200;
   bool gnssAuto = false, gnssDetected = false;
+  uint8_t e220Version = 0; // 0 = unknown; from saved CONFIG readback
   bool espReady = false, espCapKnown = false;
   int8_t espCapQdbm = 0;
   SessionInfo();

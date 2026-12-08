@@ -70,7 +70,7 @@ UiActions CardputerUi::poll(uint64_t nowMs, bool measuring, bool pending) {
   char modeKey = 0;
   for (char c:keys.word) if(c >= '1' && c <= '4') { modeKey=c; break; }
   const bool v=contains(keys,'v','V');
-  if(!measuring && !pending && modeKey && modeKey!=oldModeKey_) { actions.selectMode=modeKey-'1'; lastRenderMs_=0; }
+  if(modeKey && modeKey!=oldModeKey_) { actions.selectMode=modeKey-'1'; lastRenderMs_=0; }
   if(v && !oldV_) { actions.nextRadioView=true; lastRenderMs_=0; }
   oldModeKey_=modeKey; oldV_=v;
   if (keys.tab && !oldTab_) { graphView_ = !graphView_; lastRenderMs_ = 0; }

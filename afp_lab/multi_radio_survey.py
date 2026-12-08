@@ -53,9 +53,9 @@ def read_session(directory):
     if meta.get('schema') != 'afp-field-survey-3':
         raise ValueError('Expected afp-field-survey-3; use old importer for older sessions')
     selection = meta['radio_selection']
-    if selection not in (*MODES,'compare_all','compare_espnow'):
+    if selection not in (*MODES,'compare_all','compare_espnow','dynamic'):
         raise ValueError('Invalid radio selection')
-    selected = MODES if selection == 'compare_all' else MODES[1:] if selection == 'compare_espnow' else (selection,)
+    selected = MODES if selection in ('compare_all','dynamic') else MODES[1:] if selection == 'compare_espnow' else (selection,)
     sid = integer(meta['session_id'],1,2**32-1,'session_id')
     rows, seen = [], set()
     with (directory/'survey.csv').open(encoding='utf-8-sig',newline='') as f:
@@ -83,7 +83,14 @@ def read_session(directory):
             expected = (1,selected[0]) if previous is None else (
                 (previous[0],selected[selected.index(previous[1])+1])
                 if selected.index(previous[1])+1<len(selected) else (previous[0]+1,selected[0]))
-            if (cycle,mode) != expected:
+            if selection == 'dynamic':
+                # A user switch can end a partial cycle or select a subset.
+                # Never merge modes across a switch or accept duplicate modes.
+                if (previous is None and cycle != 1) or (previous is not None and not (
+                    (cycle == previous[0] and MODES.index(mode)>MODES.index(previous[1])) or
+                    cycle == previous[0]+1)):
+                    raise ValueError('Unexpected dynamic cycle/mode order')
+            elif (cycle,mode) != expected:
                 raise ValueError('Unexpected cycle/mode order (missing or reordered rows)')
             previous = cycle,mode
             at = integer(raw['elapsed_ms'],0,2**63-1,'elapsed_ms')
@@ -154,7 +161,7 @@ def summarize(meta,rows,complete):
         interpretation={'success':'Matching AFP application response; excludes local errors; not one-way PDR.',
                         'rssi':'Conditional on successful reply; no zero fill.',
                         'rates':'Requested rates only; TX setting is not measured RF power.',
-                        'cycles':'Sequential observations at possibly different positions, not simultaneous trials.'},
+                        'cycles':'Sequential observations at possibly different positions, not simultaneous trials. Dynamic selection may end partial cycles; inspect radio_switch events.'},
         modes=modes,cycles=[dict(id=i,results=v) for i,v in sorted(cycles.items())],rows=rows)
 
 
