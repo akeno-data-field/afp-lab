@@ -10,7 +10,7 @@
 namespace afp {
 namespace board {
 
-static const char kFirmwareVersion[] = "field-survey-0.3.0-experimental";
+static const char kFirmwareVersion[] = "field-survey-0.4.1-experimental";
 static const uint16_t kFixedId = 1;
 static const uint16_t kMobileId = 2;
 // Grove RX is the white wire; TX is yellow. No M0/M1/AUX on this connector.

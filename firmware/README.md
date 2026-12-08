@@ -1,5 +1,9 @@
 # AFP Field Survey firmware
 
+> v0.4.1: original Graph/Status, optional Cap or external GNSS with auto baud, and explicit E220 enable/disable. See [Multi-Radio Survey](MULTI_RADIO.md).
+
+> v0.4: external GPS and three radio modes. For the current fixed/mobile sketches see [Multi-Radio Survey](MULTI_RADIO.md). The material below describes the legacy v0.3 workflow and older examples.
+
 固定局（ATOM Lite）と移動局（Cardputer-Adv）で、E220の往復通信とGNSS軌跡を記録する最初の実機向け実装です。ファームウェアの版は `field-survey-0.3.0-experimental` です。既定は2パケット方式（CardputerはCompact Status、Survey Liteは従来のCompact ACK）で、固定局は旧4パケット方式にも応答します。
 
 **現在の状態：v0.2は2026-12-05にATOM Lite間のCompact ACK（屋外19/19成功、平均RTT 1.166秒）、Cardputerの無線通信・GNSS・microSD記録を確認。v0.3は起動状態応答・UTC維持・電源記録・LED負荷維持の実験版。ネイティブC++と模擬UART・SD・UIの確認済み、ESP32ビルドと実機検証は未実施。** 詳細は [First Field Walk 001](../docs/experiments/2026-12-05-first-field-walk.md)。 ソフトウェアの検証内容と限界は [validation](../docs/validation.md)、通信・データの正確な意味は [PROTOCOL.md](PROTOCOL.md) にまとめています。

@@ -1,5 +1,9 @@
 # Field Survey firmware contract
 
+> v0.4.1: original Graph/Status, optional Cap or external GNSS with auto baud, and explicit E220 enable/disable. See [Multi-Radio Survey](MULTI_RADIO.md).
+
+> v0.4 extends this contract with [Multi-Radio Survey](MULTI_RADIO.md), mode-tagged ESP-NOW frames and schema 3. The original E220 AFP wire format is unchanged.
+
 This document defines the implemented two-node firmware subset, its application payload, radio boundary and recorded observations. The [main architecture](../docs/architecture.md) remains the source for the Python AFP model; the [firmware guide](README.md) owns deployment and operator instructions. Version: `field-survey-0.2.0-experimental` / application version 1.
 
 ## Implementation boundaries

@@ -67,6 +67,12 @@ UiActions CardputerUi::poll(uint64_t nowMs, bool measuring, bool pending) {
   const auto& keys = M5Cardputer.Keyboard.keysState();
   const bool m = contains(keys, 'm', 'M'), s = contains(keys, 's', 'S');
   UiActions actions;
+  char modeKey = 0;
+  for (char c:keys.word) if(c >= '1' && c <= '4') { modeKey=c; break; }
+  const bool v=contains(keys,'v','V');
+  if(!measuring && !pending && modeKey && modeKey!=oldModeKey_) { actions.selectMode=modeKey-'1'; lastRenderMs_=0; }
+  if(v && !oldV_) { actions.nextRadioView=true; lastRenderMs_=0; }
+  oldModeKey_=modeKey; oldV_=v;
   if (keys.tab && !oldTab_) { graphView_ = !graphView_; lastRenderMs_ = 0; }
   if (keys.space && !oldSpace_) {
     backlightEnabled_ = !backlightEnabled_;
@@ -125,7 +131,7 @@ void CardputerUi::notifyMarker(uint64_t) {
 void CardputerUi::header(const survey::GnssFix& fix, const UiState& state) {
   canvas_.setTextSize(1);
   canvas_.setTextColor(textColor, bg);
-  canvas_.drawString("AFP SURVEY", 4, 4);
+  canvas_.drawString(state.modeLabel ? state.modeLabel : "AFP SURVEY", 4, 4);
   canvas_.setTextColor(fix.locationValid ? up : amber, bg);
   canvas_.drawString(fix.locationValid ? (fix.utcSource == survey::UtcSource::Holdover ? "GPS~" : "GPS") :
       (fix.utcSource == survey::UtcSource::Holdover ? "UTC~" : (fix.utcValid ? "UTC" : "GPS?")), 81, 4);
