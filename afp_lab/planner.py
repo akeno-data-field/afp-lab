@@ -130,22 +130,18 @@ class Handler(BaseHTTPRequestHandler):
             if not 1<=n<=(OBS_LIMIT if route in ('/api/observation/preview','/api/observation/import',*UPLOAD_ROUTES) else LIMIT):raise ValueError('Invalid request length')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Expected JSON object')
-            if route in OVERLAY_ROUTES:
+            handler=None
+            if route in OVERLAY_ROUTES:handler=handle_survey_overlay
+            elif route in OBS_ROUTES:handler=handle_observation
+            elif route in RADIO_ROUTES:handler=handle_radio_comparison
+            elif route in NETWORK_ROUTES:handler=handle_network_plan
+            if handler is not None:
                 if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
-                try:return self._json(200,handle_survey_overlay(self.server,route,req))
+                try:result=handler(self.server,route,req)
                 finally:self.server.run_lock.release()
-            if route in OBS_ROUTES:
-                if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
-                try:return self._json(200,handle_observation(self.server,route,req))
-                finally:self.server.run_lock.release()
-            if route in RADIO_ROUTES:
-                if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
-                try:return self._json(200,handle_radio_comparison(self.server,route,req))
-                finally:self.server.run_lock.release()
-            if route in NETWORK_ROUTES:
-                if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
-                try:return self._json(200,handle_network_plan(self.server,route,req))
-                finally:self.server.run_lock.release()
+                # Complete the protected work before publishing its response. A client
+                # can send its next request as soon as the response bytes arrive.
+                return self._json(200,result)
             if route=='/api/run':
                 raw=req['config'];check_config(raw)
             elif route=='/api/coverage':
@@ -158,21 +154,23 @@ class Handler(BaseHTTPRequestHandler):
                 if route=='/api/coverage/profile':
                     saved=json.loads((self.server.output/'coverage'/ident/'coverage.json').read_text(encoding='utf-8'))
                     dem=self.server.dem_factory() if self.server.dem_factory else create_dem(provider_ids(saved['config'])[1],self.server.cache,True)
-                    return self._json(200,inspect_cell(saved['result'],req['row'],req['col'],dem))
-                name=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-')+secrets.token_hex(4)
-                if route=='/api/coverage':
-                    dest=self.server.output/'coverage'/name
-                    print('Coverage:',name,flush=True)
-                    dem=self.server.dem_factory() if self.server.dem_factory else create_dem(provider_ids(raw)[1],self.server.cache,self.server.offline)
-                    result=compute_coverage(raw,req['coverage'],dem,self.server.source_kind,lambda done,total:print(f'Coverage: {done}/{total} cells',flush=True))
-                    dest.mkdir(parents=True,exist_ok=False)
-                    save_json(dest/'coverage.json',{'config':raw,'request':req['coverage'],'result':result})
-                    return self._json(200,{'run_id':name,'directory':str(dest.resolve()),'result':result})
-                dest=self.server.output/name
-                print('Experiment:',name,flush=True)
-                dem=self.server.dem_factory() if self.server.dem_factory else create_dem(provider_ids(raw)[1],self.server.cache,self.server.offline)
-                result=run_layout(raw,dem,dest,req.get('compare',False),req.get('interval',3),self.server.source_kind)
-                result.update(report_url=f'/runs/{name}/index.html',directory=str(dest.resolve()))
+                    result=inspect_cell(saved['result'],req['row'],req['col'],dem)
+                else:
+                    name=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-')+secrets.token_hex(4)
+                    if route=='/api/coverage':
+                        dest=self.server.output/'coverage'/name
+                        print('Coverage:',name,flush=True)
+                        dem=self.server.dem_factory() if self.server.dem_factory else create_dem(provider_ids(raw)[1],self.server.cache,self.server.offline)
+                        result=compute_coverage(raw,req['coverage'],dem,self.server.source_kind,lambda done,total:print(f'Coverage: {done}/{total} cells',flush=True))
+                        dest.mkdir(parents=True,exist_ok=False)
+                        save_json(dest/'coverage.json',{'config':raw,'request':req['coverage'],'result':result})
+                        result={'run_id':name,'directory':str(dest.resolve()),'result':result}
+                    else:
+                        dest=self.server.output/name
+                        print('Experiment:',name,flush=True)
+                        dem=self.server.dem_factory() if self.server.dem_factory else create_dem(provider_ids(raw)[1],self.server.cache,self.server.offline)
+                        result=run_layout(raw,dem,dest,req.get('compare',False),req.get('interval',3),self.server.source_kind)
+                        result.update(report_url=f'/runs/{name}/index.html',directory=str(dest.resolve()))
             finally:self.server.run_lock.release()
             return self._json(200,result)
         except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
