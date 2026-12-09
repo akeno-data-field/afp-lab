@@ -76,6 +76,18 @@ def restore_link(report, src, dst, profile_id, dem, source_kind):
         contexts = result.get('provenance', {}).get('terminal_contexts')
         if contexts and 'tx' in contexts and 'rx' in contexts:
             contexts['tx'], contexts['rx'] = contexts['rx'], contexts['tx']
+        if result.get('diffraction_evidence'):
+            from .diffraction_engines import reverse_evidence
+            result['diffraction_evidence'] = reverse_evidence(result['diffraction_evidence'], total)
+        if result.get('obstacle_segments'):
+            roles = {'terminal_a':'terminal_b','terminal_b':'terminal_a'}
+            for seg in result['obstacle_segments']:
+                seg['s0_m'],seg['s1_m'] = max(0.,total-seg['s1_m']), max(0.,total-seg['s0_m'])
+                seg['role'] = roles.get(seg['role'],seg['role'])
+            result['obstacle_segments'].reverse()
+            for key in ('endpoint_below_surface','endpoint_states'):
+                v = result.get('obstacle_summary',{}).get(key)
+                if v is not None:v['a'],v['b']=v['b'],v['a']
         result['obstacle_m'] = round(d-result['obstacle_m'], 2)
         result['a'], result['b'] = src, dst
     return dict(link=result, radio_profile=profile, source_kind=report['source_kind'])

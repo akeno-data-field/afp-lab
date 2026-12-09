@@ -2,6 +2,7 @@
 Grid cells are point predictions at cell centres, not measured coverage.
 """
 import math
+import copy
 from .field_config import check_field
 from .terrain import number, xy, latlon, path_model, propagation_settings, link_profile
 from .radio_profiles import validate_profile
@@ -158,7 +159,41 @@ def _compute_resolved(raw, request, p, dem, source_kind, progress):
     return environment.decorate(result, raw, request, dem, metrics)
 
 
-def inspect_cell(result,row,col,dem):
+def compare_diffraction_engines(p, b, dem, selected):
+    """Compare the exact frozen link, not the current draft or nearby grid cell.
+
+    Run only when explicitly requested for an inspected point. The second result
+    is not inserted into the frozen map, and failures are shown as unavailable.
+    """
+    if 'propagation' not in p:
+        return []
+    from .diffraction_engines import SINGLE, DELTA, ENGINES
+    active = p['propagation'].get('diffraction_engine', SINGLE)
+    output = []
+    for engine in ENGINES:
+        try:
+            if engine == active:
+                v = selected
+            else:
+                candidate = copy.deepcopy(p)
+                if engine == SINGLE:
+                    candidate['propagation'].pop('diffraction_engine', None)
+                else:
+                    candidate['propagation']['diffraction_engine'] = DELTA
+                v = link(candidate, b, dem)
+            loss = v['loss_breakdown']
+            output.append(dict(engine=engine, selected=engine==active, state='ok',
+                base_diffraction_db=loss['base_diffraction_db'],
+                hard_increment_db=loss.get('hard_increment_db',0.),
+                total_loss_db=loss['total_loss_db'], rssi_dbm=v['rssi_dbm'], margin_db=v['margin_db'],
+                evidence=v.get('diffraction_evidence')))
+        except (ValueError, OSError, RuntimeError) as exc:
+            if engine == active: raise
+            output.append(dict(engine=engine, selected=False, state='unavailable', reason=str(exc)))
+    return output
+
+
+def inspect_cell(result,row,col,dem,*,compare_engines=False):
     require_report(result, 'afp-coverage')
     environment.validate_report_model(result)
     p=result['plan'];b=endpoint(p,row,col)
@@ -175,4 +210,6 @@ def inspect_cell(result,row,col,dem):
         tiles=getattr(dem,'provenance',{})
         if not tiles or any(result['tiles'].get(k)!=value for k,value in tiles.items()):
             raise ValueError('DEM cache differs from saved coverage; recalculate map')
+    if compare_engines and 'propagation' in p:
+        v['diffraction_comparison'] = compare_diffraction_engines(p,b,dem,v)
     return dict(link=v,receiver=b,source=p['source'],source_kind=result['source_kind'])

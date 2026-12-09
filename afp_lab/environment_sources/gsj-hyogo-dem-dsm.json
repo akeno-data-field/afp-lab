@@ -19,13 +19,13 @@
         "role": "ground",
         "adapter_id": "xyz-id-list-v1",
         "url": "https://tiles.gsj.jp/tiles/elev2/hyogodem/tileIDList_hyogodem.txt",
-        "asset_template": "https://gbank.gsj.jp/seamless/elev2/hyogodem/{z}/{x}/{y}.webp"
+        "asset_template": "https://tiles.gsj.jp/tiles/elev2/hyogodem/{z}/{x}/{y}.webp"
       },
       {
         "role": "surface",
         "adapter_id": "xyz-id-list-v1",
         "url": "https://tiles.gsj.jp/tiles/elev2/hyogodsm/tileIDList_hyogodsm.txt",
-        "asset_template": "https://gbank.gsj.jp/seamless/elev2/hyogodsm/{z}/{x}/{y}.webp"
+        "asset_template": "https://tiles.gsj.jp/tiles/elev2/hyogodsm/{z}/{x}/{y}.webp"
       }
     ],
     "grid": {

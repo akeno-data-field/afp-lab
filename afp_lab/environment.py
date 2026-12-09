@@ -92,7 +92,7 @@ def normalize_environment(value=None):
     """Validate and copy an environment without files, network or optional deps."""
     if value is None:
         value = {'schema': SCHEMA, 'ground': {'kind': 'gsi_dem'}}
-    _object(value, {'schema', 'ground', 'surface', 'sites', 'receiver_clutter'},
+    _object(value, {'schema', 'ground', 'surface', 'sites', 'receiver_clutter', 'classification_layers'},
             'environment', {'schema', 'ground'})
     if value['schema'] != SCHEMA:
         raise EnvironmentError('invalid_environment', 'Unknown environment schema')
@@ -126,9 +126,15 @@ def normalize_environment(value=None):
             raise EnvironmentError('invalid_environment', 'Site keys must be positive physical node ID strings')
         _object(site, {'clutter'}, f'site {ident}')
         normalized_sites[ident] = {'clutter': normalize_clutter(site.get('clutter'))}
-    return {'schema': SCHEMA, 'ground': ground, 'surface': surface,
+    result = {'schema': SCHEMA, 'ground': ground, 'surface': surface,
             'sites': normalized_sites,
             'receiver_clutter': normalize_clutter(value.get('receiver_clutter'))}
+    if 'classification_layers' in value:
+        from .classification_layers import normalize_refs
+        try: refs = normalize_refs(value['classification_layers'])
+        except ValueError as exc: raise EnvironmentError('invalid_environment', str(exc)) from exc
+        if refs: result['classification_layers'] = refs
+    return result
 
 
 validate_environment = normalize_environment
@@ -151,7 +157,7 @@ def normalize_propagation(value=None):
     """Pure structural validation; completeness is checked immediately before use."""
     if value is None:
         value = {'schema': PROPAGATION_SCHEMA, 'model_id': TERRAIN_MODEL}
-    _object(value, {'schema', 'model_id', 'extra_loss_policy', 'surface_sampling', 'obstacle_profile'},
+    _object(value, {'schema', 'model_id', 'extra_loss_policy', 'surface_sampling', 'obstacle_profile', 'diffraction_engine'},
             'propagation', {'schema', 'model_id'})
     if value['schema'] != PROPAGATION_SCHEMA or value['model_id'] not in MODELS:
         raise EnvironmentError('invalid_propagation', 'Unknown propagation schema or model')
@@ -190,6 +196,12 @@ def normalize_propagation(value=None):
             raise EnvironmentError('invalid_propagation', str(exc)) from exc
     elif 'obstacle_profile' in value:
         raise EnvironmentError('invalid_propagation', 'Obstacle profile requires the obstacle-aware model')
+    from .diffraction_engines import ENGINES, SINGLE
+    engine = value.get('diffraction_engine', SINGLE)
+    if not isinstance(engine, str) or engine not in ENGINES:
+        raise EnvironmentError('invalid_propagation', 'Unsupported diffraction engine')
+    if engine != SINGLE:
+        result['diffraction_engine'] = engine
     return result
 
 
@@ -217,6 +229,9 @@ class EnvironmentContext:
         self.config = normalize_environment(config)
         self.ground_provider = ground_provider
         self.raster = raster
+        self.classification_store = None
+        self._classifier = None
+        self.classification_work = 0
         self.digest = canonical_digest(self.config)
         self._geometry_cache = OrderedDict()
         self._cached_sample_count = 0
@@ -244,10 +259,24 @@ class EnvironmentContext:
     def provenance(self):
         return copy.deepcopy(getattr(self.ground_provider, 'provenance', {}))
 
+    def classifier(self):
+        refs = self.config.get('classification_layers', [])
+        if not refs: return None
+        if self._classifier is None:
+            from .classification_layers import ClassificationContext
+            if self.classification_store is None: raise EnvironmentError('classification_unavailable', 'Classification registry is not configured')
+            try: self._classifier = ClassificationContext(self.classification_store, refs)
+            except (ImportError, ValueError, OSError, RuntimeError) as exc:
+                raise EnvironmentError('classification_unavailable', str(exc)) from exc
+        return self._classifier
+
     def snapshot(self):
         provider = self.raster.snapshot() if self.raster is not None else self.provenance
-        return {'schema': 'afp-environment-snapshot-v1', 'config': copy.deepcopy(self.config),
-                'config_sha256': self.digest, 'provider': copy.deepcopy(provider)}
+        result = {'schema': 'afp-environment-snapshot-v1', 'config': copy.deepcopy(self.config),
+                 'config_sha256': self.digest, 'provider': copy.deepcopy(provider)}
+        if self._classifier is not None:
+            result['classification'] = copy.deepcopy(self._classifier.snapshot())
+        return result
 
     def clutter_for(self, endpoint):
         # Only virtual receivers (ID 0) use a range-wide assumption. An absent
@@ -294,6 +323,9 @@ class EnvironmentContext:
                                     'evaluation_limit': self.evaluation_limit})
 
     def close(self):
+        if self._classifier is not None:
+            self._classifier.close()
+            self._classifier = None
         if self.raster is not None and hasattr(self.raster, 'close'):
             self.raster.close()
         self._geometry_cache.clear()
@@ -316,7 +348,9 @@ def resolve_environment(config, default_dem, dataset_store=None):
     if normalized['ground']['kind'] == 'gsi_dem':
         if default_dem is None or not callable(getattr(default_dem, 'sample', None)):
             raise EnvironmentError('dataset_unavailable', 'A ground provider is required')
-        return EnvironmentContext(normalized, default_dem)
+        ctx = EnvironmentContext(normalized, default_dem)
+        ctx.classification_store = dataset_store
+        return ctx
     if dataset_store is None:
         raise EnvironmentError('dataset_unavailable', 'Registered environment dataset store is not configured',
                                normalized['ground'])
@@ -329,4 +363,6 @@ def resolve_environment(config, default_dem, dataset_store=None):
         if converted is not None:
             raise converted from exc
         raise
-    return EnvironmentContext(normalized, raster, raster)
+    ctx = EnvironmentContext(normalized, raster, raster)
+    ctx.classification_store = dataset_store
+    return ctx

@@ -174,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
                     saved=json.loads((self.server.output/'coverage'/ident/'coverage.json').read_text(encoding='utf-8'))
                     config=decode_field_document(saved['config'])
                     dem=environment.get_environment(config,self.server.cache,True,dem_factory=self.server.dem_factory,store=self.server.environment_store)
-                    result=inspect_cell(saved['result'],req['row'],req['col'],dem)
+                    result=inspect_cell(saved['result'],req['row'],req['col'],dem,compare_engines=req.get('compare_engines') is True)
                 else:
                     name=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-')+secrets.token_hex(4)
                     if route=='/api/coverage':

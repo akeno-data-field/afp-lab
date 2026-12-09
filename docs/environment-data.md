@@ -160,6 +160,13 @@ source data. Sideways diffraction, material transmission and reflections are not
 represented. A broad Fresnel corridor is not collapsed into a wall on the path.
 
 Read operations use raster windows and a bounded block cache (256 MiB by default).
+Each calculation context also retains immutable native grid metadata independently
+of its 32-reader LRU. Exact ordered coordinate batches are reused within the
+same CRS in a bounded projection cache (32,768 coordinate pairs, at most 1,024
+batches). Cache hits do not change coordinate precision, native-grid traversal,
+file priority, missing-data policy or revision hash validation. The first
+metadata access still examines each candidate raster; this is not yet an
+area-level spatial index. The context releases its readers and caches on close.
 The maximum sample budget is checked while tracing and before collecting large
 arrays. Exceeding the budget returns an explicit error rather than silently
 coarsening the DSM. Close a provider after use or use it as a context manager.

@@ -43,7 +43,7 @@
       else if (profile.technology !== mode) messages.push('背景の予測と実測の通信方式が異なります。');
       else {
         const values = frequencies(report, mode);
-        if (values.some(value => Math.abs(value - profile.settings.frequency_mhz) > .01)) messages.push('背景の予測と実測の周波数が異なります。測定周波数を入力に反映して再計算できます。');
+        if (values.some(value => Math.abs(value - profile.settings.frequency_mhz) > .01)) {const f=profile.settings.frequency_mhz,same=values.every(v=>((v>=900&&v<=930&&f>=900&&f<=930)||(v>=2400&&v<=2500&&f>=2400&&f<=2500)));messages.push(`${same?'参考（同じ周波数帯）':'周波数の違い'}：予測 ${f} MHz / 実測 ${values.join('・')} MHz。厳密な比較では測定周波数を反映できます。`);}
       }
     }
     return messages;
@@ -234,7 +234,7 @@
     const title = `${model.names[mode()]} / ${successText(counts)}`;
     el('soSummary').textContent = title;
     el('soMapSummary').textContent = `${title} / 位置あり ${counts.positioned}件・位置なし ${counts.total - counts.positioned}件`;
-    el('soMismatch').textContent = model.conditionMessages(report, c, mode()).join(' ');
+    const conditionNotes=model.conditionMessages(report,c,mode());el('soMismatch').textContent=conditionNotes.join(' ');el('soMismatch').style.color=conditionNotes.every(x=>x.startsWith('参考（同じ周波数帯）'))?'var(--muted)':'';
     const source = report.source;
     el('soSnapshot').textContent = `${report.session_key || ''} / ${report.normal_completion_confirmed ? '正常終了を記録' : '正常終了は未確認'}。` + (source ? ` 測定時の地点：N${source.id} ${source.label || ''} / ${format(source.lat,6)}, ${format(source.lon,6)} / 高さ ${source.antenna_m} m。` : ' 測定時の固定局は未関連付けです。');
     el('soRecorded').textContent = recordedText();
@@ -461,7 +461,7 @@
   launch.onclick=()=>open({});
   el('soUseFrequency').onclick=()=>{
     if (!run) return;
-    try {window.AFPCoverage?.useObservationSettings?.(run.report.recorded_profiles);renderReport();info('記録された周波数を予測の入力に反映しました。表示済みの予測はそのままです。範囲を計算するか、実測地点で予測してください。');}
+    try {const recorded=run.report.recorded_profiles?.[mode()];if(!model.finite(recorded?.frequency_mhz))throw Error('この方式の測定周波数を一つに確定できません。記録された条件を確認してください。');const changed=window.AFPCoverage?.useObservationSettings?.(run.report.recorded_profiles,mode());renderReport();info(changed?'選択方式の記録周波数を反映しました。既存の予測は変更しません。':'周波数の変更はありません。');}
     catch(error){info(error.message,'error');}
   };
   el('soMode').onchange=()=>{selectedRow=null;window.AFPCoverage?.selectTechnology?.(mode());renderReport();drawCoverage();};

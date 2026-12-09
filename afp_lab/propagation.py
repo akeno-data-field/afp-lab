@@ -13,7 +13,7 @@ from .environment import (
     normalize_propagation, normalize_radio_settings, resolve_environment,
 )
 
-from . import obstacle_loss
+from . import obstacle_loss, diffraction_engines
 
 PropagationError = EnvironmentError
 EARTH = 6371008.8
@@ -107,6 +107,9 @@ def propagation_snapshot(propagation):
               'effective_earth_radius_factor': 4 / 3,
               'distance_basis': 'local_tangent_plane_horizontal',
               'diffraction': 'single-dominant-knife-edge'}
+    if p.get('diffraction_engine') == diffraction_engines.DELTA:
+        result['diffraction'] = diffraction_engines.DELTA
+        result['diffraction_implementation'] = diffraction_engines.descriptor()
     if p['model_id'] == P2108_MODEL:
         from .clutter_p2108 import requirements
         result['clutter_requirement'] = requirements()
@@ -297,7 +300,24 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
     actual_heights = (a['antenna_m'], b['antenna_m'])
     actual_absolute = (endpoints['a']['ground_m'] + actual_heights[0],
                        endpoints['b']['ground_m'] + actual_heights[1])
-    ground = _knife_edge(geometry['samples'], d, wavelength, *actual_absolute)
+    engine = p.get('diffraction_engine', diffraction_engines.SINGLE)
+    hard_evidence = None
+    if engine == diffraction_engines.DELTA:
+        def diffraction(samples, distance, wave, za, zb, surface=False):
+            try:
+                return diffraction_engines.evaluate(samples, distance, wave, za, zb, surface=surface,
+                    endpoint_ground=(endpoints['a']['ground_m'], endpoints['b']['ground_m']), legacy=_knife_edge)
+            except ValueError as exc:
+                if isinstance(exc, PropagationError): raise
+                raise PropagationError('model_calculation_failed', str(exc)) from exc
+    else:
+        diffraction = _knife_edge
+    def hard_diffraction(*args, **kwargs):
+        nonlocal hard_evidence
+        value = diffraction(*args, **kwargs)
+        hard_evidence = value.get('diffraction_evidence')
+        return value
+    ground = diffraction(geometry['samples'], d, wavelength, *actual_absolute)
     surface = None
     physical = ground
     if p['model_id'] == SURFACE_MODEL:
@@ -308,7 +328,7 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
             if endpoint['ground_m'] + height < endpoint['surface_m']:
                 raise PropagationError('endpoint_surface_ambiguous',
                                        'Actual antenna is below the DSM surface', {'endpoint': key})
-        surface = _knife_edge(geometry['samples'], d, wavelength, *actual_absolute, surface=True)
+        surface = diffraction(geometry['samples'], d, wavelength, *actual_absolute, surface=True)
         physical = surface
     reference = None
     reference_heights = actual_heights
@@ -318,8 +338,21 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
     obstacle_surface = None
     if p['model_id'] == OBSTACLE_MODEL:
         try:
-            obstacle = obstacle_loss.evaluate(geometry, p['obstacle_profile'], settings['frequency_mhz'],
-                                              actual_absolute, ground, _knife_edge, wavelength)
+            classifier = context.classifier()
+            if classifier is None:
+                obstacle = obstacle_loss.evaluate(geometry, p['obstacle_profile'], settings['frequency_mhz'],
+                                                  actual_absolute, ground, hard_diffraction, wavelength)
+            else:
+                from .classified_obstacle import evaluate as evaluate_classified
+                if 'classification_path' not in geometry:
+                    path = classifier.path(a, b, lat0, lon0, d)
+                    geometry['classification_path'] = path
+                path = geometry['classification_path']
+                context.classification_work += len(path.cuts) + len(geometry['obstacle_intervals'])
+                if context.classification_work > 4_000_000:
+                    raise PropagationError('computation_limit', 'Classification segment work limit exceeded; reduce area or profiles')
+                obstacle = evaluate_classified(geometry, p['obstacle_profile'], settings['frequency_mhz'],
+                                                actual_absolute, ground, hard_diffraction, wavelength, path)
         except obstacle_loss.SameAssumedTerminalObstacle as exc:
             context.metrics['unknown_links'] += 1
             raise PropagationError('same_assumed_hard_obstacle', str(exc)) from exc
@@ -332,7 +365,7 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
         from .clutter_p2108 import height_gain
         reference_heights = (max(actual_heights[0], clutter_a['reference_height_m']),
                              max(actual_heights[1], clutter_b['reference_height_m']))
-        reference = _knife_edge(geometry['samples'], d, wavelength,
+        reference = diffraction(geometry['samples'], d, wavelength,
                                endpoints['a']['ground_m'] + reference_heights[0],
                                endpoints['b']['ground_m'] + reference_heights[1])
         base = reference
@@ -352,7 +385,12 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
               'configured_extra_loss_db': settings['extra_loss_db'], 'extra_loss_db': extra,
               'total_loss_db': total, **added}
     quality = list(geometry.get('quality_flags', []))
-    quality.append('single_dominant_knife_edge_approximation')
+    if engine == diffraction_engines.DELTA:
+        quality.append('delta_bullington_uniform_land_assumption')
+        if p['model_id'] in (SURFACE_MODEL, OBSTACLE_MODEL):
+            quality.append('native_profile_maximum_at_duplicate_distances')
+    else:
+        quality.append('single_dominant_knife_edge_approximation')
     if surface is not None:
         quality.append('surface_2_5d_no_material_or_lateral_paths')
     if reference is not None:
@@ -385,5 +423,9 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
     if obstacle is not None:
         result['obstacle_summary'] = {key: value for key, value in obstacle.items() if key != 'segments'}
         result['obstacle_segments'] = obstacle['segments']
+    if engine == diffraction_engines.DELTA:
+        result['diffraction_evidence'] = {'engine': engine, 'ground': ground['diffraction_evidence'],
+            'base': base['diffraction_evidence'], 'hard': hard_evidence,
+            'hard_increment_db': added.get('hard_increment_db', 0.)}
     context.metrics['evaluated_links'] += 1
     return result

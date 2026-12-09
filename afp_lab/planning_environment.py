@@ -22,7 +22,7 @@ def require_legacy_model(config):
     env = normalize_environment(config.get('environment'))
     prop = normalize_propagation(config.get('propagation'))
     if (env['ground']['kind'] != 'gsi_dem' or prop['model_id'] != TERRAIN_MODEL
-            or prop['extra_loss_policy']):
+            or prop['extra_loss_policy'] or prop.get('diffraction_engine')):
         raise ValueError('This legacy experiment does not support the selected environment model. Use coverage, network planning, or the measured-point overlay.')
 
 
@@ -167,7 +167,7 @@ def account(metrics, value, a, b, profile_id=None):
 
 def validate_provenance(saved, current):
     keys = ('schema', 'config', 'config_sha256')
-    different = any(saved.get(k) != current.get(k) for k in keys)
+    different = any(saved.get(k) != current.get(k) for k in keys) or saved.get('classification') != current.get('classification')
     if saved.get('config', {}).get('ground', {}).get('kind') == 'registered_dem':
         different = different or saved.get('provider') != current.get('provider')
     else:

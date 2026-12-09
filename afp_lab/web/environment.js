@@ -13,6 +13,9 @@
     'terrain-p2108-height-v1': '周辺環境で補正（P.2108）',
     'obstacle-aware-hybrid-v1': '障害物を考慮する（DSM推定）',
   };
+  const DIFFRACTION_ENGINES = {'single-dominant-knife-edge-v1':'単一卓越ナイフエッジ（従来）','p526-16-delta-bullington-land-v1':'Delta-Bullington（P.526-16・陸地仮定）'};
+  const diffractionId = value => value?.propagation?.diffraction_engine ?? 'single-dominant-knife-edge-v1';
+  const diffractionLabel = value => DIFFRACTION_ENGINES[diffractionId(value)] || diffractionId(value);
   const CLUTTER = {
     WATER_SEA: ['水面・海面', 10], OPEN_RURAL: ['開けた農村部', 10],
     SUBURBAN: ['郊外', 10], URBAN: ['都市', 15],
@@ -66,6 +69,7 @@
   function validateVersions(config) {
     if (config.environment !== undefined && (!object(config.environment) || config.environment.schema !== 'afp-environment-v1')) throw Error('未対応の環境設定バージョンです。');
     if (config.propagation !== undefined && (!object(config.propagation) || config.propagation.schema !== 'afp-propagation-v1' || !own(MODELS, config.propagation.model_id))) throw Error('未対応の伝搬設定・モデルです。');
+    if (!own(DIFFRACTION_ENGINES, diffractionId(config)) || config.propagation?.diffraction_engine === null) throw Error('未対応の回折方式です。');
     if ((config.environment === undefined) !== (config.propagation === undefined)) throw Error('環境設定と伝搬設定を一緒に指定してください。');
     if (config.environment?.sites && (!object(config.environment.sites) || Object.keys(config.environment.sites).some(id => !config.nodes.some(node => String(node.id) === id)))) throw Error('環境設定が存在しない局を参照しています。');
   }
@@ -91,10 +95,11 @@
   function activeInput(config, profiles = null) {
     const value = config?.format ? unwrapField(config) : config || {}, model = modelId(value), env = value.environment || defaults().environment;
     const result = {model_id: model, ground: env.ground};
+    if(diffractionId(value)!=='single-dominant-knife-edge-v1') result.diffraction_engine=diffractionId(value);
     if (['surface-dominant-knife-edge-v1','obstacle-aware-hybrid-v1'].includes(model)) {
       result.surface = env.surface; result.surface_sampling = value.propagation?.surface_sampling || defaults().propagation.surface_sampling;
     }
-    if (model === 'obstacle-aware-hybrid-v1') result.obstacle_profile = value.propagation?.obstacle_profile || {};
+    if (model === 'obstacle-aware-hybrid-v1') { result.obstacle_profile = value.propagation?.obstacle_profile || {}; result.classification_layers = env.classification_layers || []; }
     if (model === 'terrain-p2108-height-v1') {
       const normalize = c => c ? {type: c.type, reference_height_m: c.reference_height_m, street_width_m: ['WATER_SEA', 'OPEN_RURAL'].includes(c.type) ? null : c.street_width_m} : null;
       result.sites = Object.fromEntries(Object.entries(env.sites || {}).map(([id, site]) => [id, normalize(site?.clutter)]));
@@ -136,14 +141,14 @@
   function sourceLabel(sourceKind) { return {gsi_dem: 'GSI DEM', registered_raster: '登録済みDEM / DSM', synthetic_test: '人工テストデータ'}[sourceKind] || sourceKind || 'データ不明'; }
   function summary(value) {
     const model = value?.propagation?.model_id || value?.model_id || value?.model || modelId(value), ground = value?.environment?.ground;
-    return `${MODELS[model] || model}${ground?.dataset_id ? ' / ' + ground.dataset_id + ' / ' + ground.revision_sha256.slice(0, 10) : ''}`;
+    return `${MODELS[model] || model}${ground?.dataset_id ? ' / ' + ground.dataset_id + ' / ' + ground.revision_sha256.slice(0, 10) : ''} / ${diffractionLabel(value)}`;
   }
-  const reasons = {surface_context_missing:'DSM未選択：環境データを探す・取り込むからDEMとDSMを選択してください', extra_loss_unconfirmed:'既存の追加損失の扱いを指定してください', ground_nodata: '地面標高が欠損', surface_nodata: 'DSMが欠損', surface_outside_coverage: 'DSMの登録範囲外', ground_outside_coverage: 'DEMの登録範囲外', same_assumed_hard_obstacle: '同一hard仮定区間内の両端点（適用範囲外）', environment_inconsistent: 'DEMとDSMが不整合', endpoint_surface_ambiguous: 'アンテナがDSM上面より低く空間を確定できない', geometry_resolution_failed: '経路の分解能を確保できない', clutter_context_missing: '周辺環境が未設定', model_out_of_range: 'モデルの適用範囲外', source_location: '基準局の位置', dem_unavailable: '地面標高を取得できない', source_context_mismatch: '測定時の固定局条件と不一致'};
+  const reasons = {surface_context_missing:'DSM未選択：環境データを探す・取り込むからDEMとDSMを選択してください', extra_loss_unconfirmed:'既存の追加損失の扱いを指定してください', extra_loss_policy_stale:'無線条件が変わりました。追加損失の扱いを確認してください', classification_unavailable:'登録済み分類データ・依存ライブラリを確認してください', ground_nodata: '地面標高が欠損', surface_nodata: 'DSMが欠損', surface_outside_coverage: 'DSMの登録範囲外', ground_outside_coverage: 'DEMの登録範囲外', same_assumed_hard_obstacle: '同一hard仮定区間内の両端点（適用範囲外）', environment_inconsistent: 'DEMとDSMが不整合', endpoint_surface_ambiguous: 'アンテナがDSM上面より低く空間を確定できない', geometry_resolution_failed: '経路の分解能を確保できない', clutter_context_missing: '周辺環境が未設定', model_out_of_range: 'モデルの適用範囲外', source_location: '基準局の位置', dem_unavailable: '地面標高を取得できない', source_context_mismatch: '測定時の固定局条件と不一致'};
   const reasonLabel = reason => reasons[reason] || reason || '不明';
   function lossText(link) {
     const b = link?.loss_breakdown;
     if (!b) return link ? `回折 ${Number(link.diffraction_db).toFixed(1)} dB` : '';
-    return [['fspl_db', '自由空間'], ['base_diffraction_db', '基礎回折'], ['hard_increment_db','hard回折増分'], ['soft_db','generic透過近似'], ['terminal_building_db','端点仮定損失'], ['clutter_tx_db', '端点A補正'], ['clutter_rx_db', '端点B補正'], ['extra_loss_db', '実効追加損失'], ['total_loss_db', '総損失']].filter(([key]) => finite(b[key])).map(([key, label]) => `${label} ${b[key].toFixed(2)} dB`).join(' / ');
+    return [['fspl_db', '自由空間'], ['base_diffraction_db', '基礎回折'], ['hard_increment_db','hard回折増分'], ['soft_db','植生・generic等の透過近似'], ['terminal_building_db','端点仮定損失'], ['clutter_tx_db', '端点A補正'], ['clutter_rx_db', '端点B補正'], ['extra_loss_db', '実効追加損失'], ['total_loss_db', '総損失']].filter(([key]) => finite(b[key])).map(([key, label]) => `${label} ${b[key].toFixed(2)} dB`).join(' / ');
   }
-  return {VERSION, MODELS, CLUTTER, SETTINGS, copy, stable, unwrapField, encodeField, modelId, defaults, ensure, validateVersions, defaultClutter, clutterIssue, settingsSnapshot, policyMatches, activeInput, preflight, requireReady, sourceLabel, summary, reasonLabel, lossText};
+  return {VERSION, MODELS, DIFFRACTION_ENGINES, diffractionId, diffractionLabel, CLUTTER, SETTINGS, copy, stable, unwrapField, encodeField, modelId, defaults, ensure, validateVersions, defaultClutter, clutterIssue, settingsSnapshot, policyMatches, activeInput, preflight, requireReady, sourceLabel, summary, reasonLabel, lossText};
 });

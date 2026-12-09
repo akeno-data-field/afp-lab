@@ -21,6 +21,9 @@ SAMPLING = 'native-cell-entry-mid-exit-v1'
 ID_PATTERN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z')
 HASH_PATTERN = re.compile(r'[0-9a-f]{64}\Z')
 PIXEL_EPS = 1e-8
+# Bound the exact-coordinate cache separately from the raster block cache.
+PROJECTION_CACHE_POINTS = 32768
+PROJECTION_CACHE_ENTRIES = 1024
 
 
 class RasterError(ValueError):
@@ -299,8 +302,16 @@ class RasterEnvironment:
         self._cache = OrderedDict()
         self._cache_size = 0
         self._readers = OrderedDict()
+        # Keep immutable grid metadata even if a raster reader is evicted.
+        # Unlike a geographic bounding-box shortcut, this does not assume a
+        # north-up grid or linear transformation between coordinate systems.
+        self._grids = {}
+        self._projections = OrderedDict()
+        self._projection_points = 0
         self._rio = None
         self.block_reads = 0
+        self.reader_opens = 0
+        self.coordinate_transforms = 0
 
     def snapshot(self):
         return deepcopy(self.provenance)
@@ -309,6 +320,9 @@ class RasterEnvironment:
         for reader in self._readers.values():
             reader.close()
         self._readers.clear()
+        self._grids.clear()
+        self._projections.clear()
+        self._projection_points = 0
         self._cache.clear()
         self._cache_size = 0
 
@@ -330,21 +344,55 @@ class RasterEnvironment:
             reader = self._rio.open(_registered_path(self.directory, entry))
         except Exception as exc:
             raise RasterError('dataset_unavailable', 'Cannot open a registered GeoTIFF') from exc
+        self.reader_opens += 1
         if len(self._readers) >= 32:
             _, old = self._readers.popitem(last=False)
             old.close()
         self._readers[key] = reader
         return reader
 
+    def _grid(self, kind, index):
+        key = (kind, index)
+        if key not in self._grids:
+            # Use the actual registered file's metadata, just as before.
+            # The file is hash-verified at context initialization; neither
+            # its coordinate system nor affine is changed by reader eviction.
+            reader = self._reader(kind, index)
+            crs, transform = reader.crs, reader.transform
+            self._grids[key] = (crs.to_wkt(), crs, transform, ~transform)
+        return self._grids[key]
+
+    def _project(self, crs_key, crs, positions):
+        # Cache only exact ordered coordinate batches in the same CRS. Never
+        # round coordinates, approximate a projection, or cache errors.
+        size = len(positions)
+        key = None
+        if 0 < size <= PROJECTION_CACHE_POINTS:
+            key = (crs_key, tuple(positions))
+            if key in self._projections:
+                self._projections.move_to_end(key)
+                return self._projections[key]
+        xs, ys = self._rio.warp.transform('EPSG:4326', crs,
+                                        [lon for lat, lon in positions],
+                                        [lat for lat, lon in positions])
+        self.coordinate_transforms += 1
+        result = tuple(zip(xs, ys))
+        if key is not None and all(math.isfinite(x) and math.isfinite(y) for x, y in result):
+            while self._projections and (
+                    len(self._projections) >= PROJECTION_CACHE_ENTRIES
+                    or self._projection_points + size > PROJECTION_CACHE_POINTS):
+                _, previous = self._projections.popitem(last=False)
+                self._projection_points -= len(previous)
+            self._projections[key] = result
+            self._projection_points += size
+        return result
+
     def _pixels(self, kind, index, positions):
-        reader = self._reader(kind, index)
+        crs_key, crs, _, inverse = self._grid(kind, index)
         try:
-            xs, ys = self._rio.warp.transform('EPSG:4326', reader.crs,
-                                            [lon for lat, lon in positions],
-                                            [lat for lat, lon in positions])
-            inverse = ~reader.transform
             points = [(inverse.a * x + inverse.b * y + inverse.c,
-                       inverse.d * x + inverse.e * y + inverse.f) for x, y in zip(xs, ys)]
+                       inverse.d * x + inverse.e * y + inverse.f)
+                      for x, y in self._project(crs_key, crs, positions)]
         except Exception as exc:
             raise RasterError('geometry_resolution_failed', 'Cannot transform the evaluation path to the raster CRS') from exc
         if not all(math.isfinite(x) and math.isfinite(y) for x, y in points):
@@ -409,13 +457,12 @@ class RasterEnvironment:
         return values
 
     def _cell_centers(self, index, cells):
-        reader = self._reader('surface', index)
-        transform = reader.transform
+        _, crs, transform, _ = self._grid('surface', index)
         xy = [(transform.a * (col + .5) + transform.b * (row + .5) + transform.c,
                transform.d * (col + .5) + transform.e * (row + .5) + transform.f)
               for row, col in cells]
         try:
-            lon, lat = self._rio.warp.transform(reader.crs, 'EPSG:4326',
+            lon, lat = self._rio.warp.transform(crs, 'EPSG:4326',
                                                [p[0] for p in xy], [p[1] for p in xy])
         except Exception as exc:
             raise RasterError('geometry_resolution_failed', 'Cannot transform DSM cell interiors') from exc

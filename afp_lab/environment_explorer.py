@@ -245,13 +245,16 @@ class Explorer:
         # Registration is atomic. Cancellation is checked before publication work.
         value=register_dataset(obj['draft'],self.store,quality_policy=obj['quality_policy'],source_assets=obj['source_assets'])
         return {'dataset':value}
+    def classification(self,args,check,progress):
+        from .classification_jobs import acquire
+        return acquire(self,args,check,progress)
     def status(self,key):
         with self.lock:
             if key in self.job_io_errors:
                 return copy.deepcopy(self.job_io_errors[key])
             return self.get('jobs',key)
     def start(self,op,args):
-        if op not in ('query','download','inspect','register'):raise ValueError('Unknown Explorer job')
+        if op not in ('query','download','inspect','register','classification'):raise ValueError('Unknown Explorer job')
         if not isinstance(args,dict):raise ValueError('Job arguments must be an object')
         key=self.new('jobs',{'format':'afp-ede-job','schema_version':1,'op':op,'args':args,'state':'queued','created_at':now()});return self.resume(key,initial=True)
     def resume(self,key,initial=False):

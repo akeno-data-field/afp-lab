@@ -39,7 +39,9 @@ def capabilities():
 
 
 def datasets(server):
-    return dict(datasets=list_datasets(getattr(server, 'environment_store', environment.DEFAULT_STORE)))
+    from .classification_layers import list_layers
+    store = getattr(server, 'environment_store', environment.DEFAULT_STORE)
+    return dict(datasets=list_datasets(store), classification_layers=list_layers(store))
 
 
 def summary(model_id, report, target):
@@ -72,6 +74,7 @@ def handle(server, route, req):
     config['propagation'] = normalize_propagation(config.get('propagation'))
     config['geography'].pop('dem_provider', None)
     results, summaries = [], []
+    preflight_only = req.get('preflight_only') is True
     for model_id in models:
         candidate = copy.deepcopy(config)
         candidate['propagation']['model_id'] = model_id
@@ -96,6 +99,11 @@ def handle(server, route, req):
             dem = environment.get_environment(candidate, server.cache, server.offline,
                 dem_factory=server.dem_factory,
                 store=getattr(server, 'environment_store', environment.DEFAULT_STORE))
+            if model_id == OBSTACLE_MODEL and candidate['environment'].get('classification_layers'):
+                dem.classifier()
+            if preflight_only:
+                results.append(dict(model_id=model_id, state='ready'))
+                continue
             report = (compare(candidate, options, profiles, dem, server.source_kind)
                       if target == 'coverage' else evaluate(candidate, profiles, dem, server.source_kind))
             entry = dict(model_id=model_id, state='complete', report=report)
@@ -110,6 +118,8 @@ def handle(server, route, req):
                                 reason=getattr(exc, 'code', None) or str(exc), message=str(exc)))
         finally:
             environment.close(dem)
+    if preflight_only:
+        return dict(schema='afp-model-comparison-preflight-v1', results=results)
     report = dict(schema='afp-model-comparison-v1', created_by=producer(), target=target,
                   request_snapshot=dict(field_document=encode_field_document(config),
                                         profiles=profiles, coverage=copy.deepcopy(req.get('coverage')),

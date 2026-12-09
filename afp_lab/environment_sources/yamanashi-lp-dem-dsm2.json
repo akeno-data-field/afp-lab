@@ -15,7 +15,8 @@
       "gic-yamanashi.s3.amazonaws.com",
       "gic-yamanashi.s3-ap-northeast-1.amazonaws.com",
       "s3.ap-northeast-1.amazonaws.com",
-      "www.geospatial.jp"
+      "www.geospatial.jp",
+      "japan-pointcloud.s3.ap-northeast-1.amazonaws.com"
     ],
     "expected_crs": "EPSG:6676",
     "catalogs": [

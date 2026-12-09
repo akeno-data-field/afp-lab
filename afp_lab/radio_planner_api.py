@@ -3,7 +3,7 @@ import json
 import secrets
 from datetime import datetime, timezone
 
-from .coverage import plan, endpoint, link, cell_values
+from .coverage import plan, endpoint, link, cell_values, compare_diffraction_engines
 from .paths import CONFIG_ROOT
 from .providers import create_dem, provider_ids
 from .radio_coverage import compare, requests
@@ -81,6 +81,8 @@ def _restore_point_resolved(req, raw, dem, source_kind):
         tiles = req['tiles']
         if not isinstance(tiles, dict) or not actual or any(tiles.get(k) != x for k, x in actual.items()):
             raise ValueError('DEM cache differs from saved coverage; recalculate')
+    if req.get('compare_engines') is True and 'propagation' in p:
+        v['diffraction_comparison'] = compare_diffraction_engines(p,b,dem,v)
     return dict(link=v, source_kind=source_kind, radio_profile=p['radio_profile'])
 
 

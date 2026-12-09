@@ -8,6 +8,7 @@ from .ede_catalog import validate_profile
 from .ede_import_draft import prepare_import
 from .surface_quality import policy
 from .raster_surface import list_datasets
+from .classification_layers import list_layers, preview as classification_preview
 
 _CREATE_LOCK=threading.Lock()
 WEB=Path(__file__).with_name('web')
@@ -43,7 +44,8 @@ def post(handler,route):
         else:
             if handler.headers.get_content_type()!='application/json' or not 1<=n<=256_000:raise ValueError('Bounded JSON request required')
             raw=json.loads(handler.rfile.read(n));action=raw['action']
-            if action=='overview':result={'sources':e.profiles(),'datasets':list_datasets(e.store),'jobs':e.jobs(),'offline':e.offline}
+            if action=='overview':result={'sources':e.profiles(),'datasets':list_datasets(e.store),'classification_layers':list_layers(e.store),'jobs':e.jobs(),'offline':e.offline}
+            elif action=='classification_preview':result=classification_preview(e.store,raw['ref'],raw['bounds'])
             elif action=='preview_import':result=prepare_import(raw['draft'],e.profile,policy)
             elif action=='validate_profile':result={'profile':validate_profile(raw['profile'])}
             elif action=='save_profile':result={'profile':e.save_profile(raw['profile'])}
