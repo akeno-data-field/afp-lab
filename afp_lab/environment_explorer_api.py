@@ -5,6 +5,8 @@ import threading
 from urllib.parse import unquote
 from .environment_explorer import Explorer, MAX_FILE
 from .ede_catalog import validate_profile
+from .ede_import_draft import prepare_import
+from .surface_quality import policy
 from .raster_surface import list_datasets
 
 _CREATE_LOCK=threading.Lock()
@@ -42,6 +44,7 @@ def post(handler,route):
             if handler.headers.get_content_type()!='application/json' or not 1<=n<=256_000:raise ValueError('Bounded JSON request required')
             raw=json.loads(handler.rfile.read(n));action=raw['action']
             if action=='overview':result={'sources':e.profiles(),'datasets':list_datasets(e.store),'jobs':e.jobs(),'offline':e.offline}
+            elif action=='preview_import':result=prepare_import(raw['draft'],e.profile,policy)
             elif action=='validate_profile':result={'profile':validate_profile(raw['profile'])}
             elif action=='save_profile':result={'profile':e.save_profile(raw['profile'])}
             elif action=='start':result=e.start(raw['op'],raw['args'])

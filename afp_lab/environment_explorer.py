@@ -30,17 +30,7 @@ IDENT = re.compile('[0-9a-f]{32}\\Z')
 def now(): return datetime.now(timezone.utc).isoformat()
 
 
-def atom(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.write-')
-    try:
-        with os.fdopen(fd,'w',encoding='utf-8') as f:json.dump(data,f,ensure_ascii=False,allow_nan=False,indent=2)
-        os.replace(tmp,path)
-    finally:
-        if os.path.exists(tmp):os.unlink(tmp)
-
-
-def read(path):return json.loads(path.read_text(encoding='utf-8'))
+from .ede_job_io import atom, read
 
 
 def ident(value):
@@ -82,7 +72,7 @@ class Cancelled(RuntimeError):pass
 class Explorer:
     def __init__(self, store, *, fetcher=catalog.fetch, offline=False):
         self.store=Path(store).resolve();self.root=self.store/'_explorer';self.root.mkdir(parents=True,exist_ok=True)
-        self.fetcher=fetcher;self.offline=offline;self.lock=threading.RLock();self.active={}
+        self.fetcher=fetcher;self.offline=offline;self.lock=threading.RLock();self.active={};self.job_io_errors={}
         for path in (self.root/'jobs').glob('*.json'):
             j=read(path)
             if j['state'] in ('queued','running','cancelling'):
@@ -255,7 +245,11 @@ class Explorer:
         # Registration is atomic. Cancellation is checked before publication work.
         value=register_dataset(obj['draft'],self.store,quality_policy=obj['quality_policy'],source_assets=obj['source_assets'])
         return {'dataset':value}
-    def status(self,key):return self.get('jobs',key)
+    def status(self,key):
+        with self.lock:
+            if key in self.job_io_errors:
+                return copy.deepcopy(self.job_io_errors[key])
+            return self.get('jobs',key)
     def start(self,op,args):
         if op not in ('query','download','inspect','register'):raise ValueError('Unknown Explorer job')
         if not isinstance(args,dict):raise ValueError('Job arguments must be an object')
@@ -265,11 +259,13 @@ class Explorer:
             job=self.status(key)
             if key in self.active or job['state'] not in ('queued','failed','interrupted','cancelled'):raise ValueError('Job cannot be resumed')
             if self.active:raise ValueError('Another Explorer job is active')
-            event=threading.Event();self.active[key]=event;job.update(state='running',updated_at=now(),message='');atom(self.record('jobs',key),job)
+            event=threading.Event();job.update(state='running',updated_at=now(),message='');atom(self.record('jobs',key),job)
+            self.job_io_errors.pop(key,None);self.active[key]=event
             def check():
                 if event.is_set():raise Cancelled('Cancelled by user')
             def progress(phase,fraction,message):
-                check();job.update(phase=phase,fraction=fraction,message=message,updated_at=now());atom(self.record('jobs',key),job)
+                check();job.update(phase=phase,fraction=fraction,message=message,updated_at=now())
+                with self.lock:atom(self.record('jobs',key),job)
             def run():
                 try:
                     result=getattr(self,job['op'])(job['args'],check,progress);job.update(state='complete',result=result,fraction=1,message='Complete')
@@ -278,7 +274,16 @@ class Explorer:
                 finally:
                     job['updated_at']=now()
                     with self.lock:
-                        atom(self.record('jobs',key),job);self.active.pop(key,None)
+                        try:
+                            atom(self.record('jobs',key),job)
+                        except OSError as exc:
+                            # Registration may already have published an immutable result.
+                            # Do not retry that work automatically after a status IO error.
+                            job['message']=str(job.get('message',''))+' / Job status save failed: '+str(exc)
+                            job['status_persistence_failed']=True
+                            self.job_io_errors[key]=copy.deepcopy(job)
+                        finally:
+                            self.active.pop(key,None)
             threading.Thread(target=run,daemon=True,name='ede-'+key[:8]).start()
         return {'job_id':key}
     def cancel(self,key):
@@ -288,5 +293,5 @@ class Explorer:
     def jobs(self):
         result=[]
         for path in sorted((self.root/'jobs').glob('*.json'),key=lambda p:p.stat().st_mtime,reverse=True)[:30]:
-            j=read(path);result.append({'job_id':path.stem,**{k:j.get(k) for k in ('op','state','phase','fraction','message','updated_at')}})
+            j=self.status(path.stem);result.append({'job_id':path.stem,**{k:j.get(k) for k in ('op','state','phase','fraction','message','updated_at')}})
         return result

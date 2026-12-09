@@ -2,7 +2,7 @@
 from html import escape
 import json
 
-from .environment import TERRAIN_MODEL, SURFACE_MODEL, P2108_MODEL
+from .environment import TERRAIN_MODEL, SURFACE_MODEL, P2108_MODEL, OBSTACLE_MODEL
 from .formats import require_report
 from .planning_environment import SOURCE_KINDS, validate_report_model
 
@@ -11,11 +11,13 @@ MODEL_LABELS = {
     TERRAIN_MODEL: '地形のみ（DEM）',
     SURFACE_MODEL: '地表面を使う（DEM＋DSM）',
     P2108_MODEL: '周辺環境で補正（DEM＋P.2108）',
+    OBSTACLE_MODEL: '障害物を考慮する（DSM推定）',
 }
 MODEL_NOTES = {
     TERRAIN_MODEL: 'DEMの地面標高と実アンテナ高さから、自由空間損失と単一の卓越ナイフエッジによる回折を計算しています。建物・樹木の個別形状は含みません。',
     SURFACE_MODEL: 'DEMを地面、DSMを建物・樹木を含む上面として使い、実アンテナ位置から単一の卓越ナイフエッジによる回折を計算しています。材質による透過や横方向への回り込みは未評価です。',
     P2108_MODEL: '地上高と周辺環境の代表高さの大きい方を各端点の計算用参照高さにし、DEMの基礎伝搬とITU-R P.2108 §3.1の両端補正を合成しています。見通し判定は実アンテナ位置によるものです。',
+    OBSTACLE_MODEL: 'DSMの地上高と水平通過長による分類不明障害物の未校正損失仮説。実アンテナ位置は変更していません。',
 }
 
 

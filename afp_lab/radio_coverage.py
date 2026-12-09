@@ -8,6 +8,7 @@ from .field_config import load_field, check_field
 from .providers import create_dem, provider_ids
 from .radio_profiles import validate_profile
 from .formats import producer
+from .coverage_diagnostics import summarize
 from . import planning_environment as environment
 
 MAX_PROFILES = 8
@@ -92,6 +93,7 @@ def _compare_resolved(raw, validated, plans, dem, source_kind, progress):
                 progress(done, plans[0]['cell_count'])
     for report, req, work in zip(results, validated, metrics):
         report['tiles'] = dict(getattr(dem, 'provenance', {}))
+        report['diagnostics'] = summarize(report['cells'])
         environment.decorate(report, raw, req, dem, work)
     return dict(schema='afp-radio-comparison-v2', created_by=producer(),
                 interpretation='Same environment and physical sites; model predictions, not measured delivery probabilities.',

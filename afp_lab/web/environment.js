@@ -11,6 +11,7 @@
     'fspl-dominant-knife-edge-v1': '地形のみ',
     'surface-dominant-knife-edge-v1': '地表面を使う（DSM）',
     'terrain-p2108-height-v1': '周辺環境で補正（P.2108）',
+    'obstacle-aware-hybrid-v1': '障害物を考慮する（DSM推定）',
   };
   const CLUTTER = {
     WATER_SEA: ['水面・海面', 10], OPEN_RURAL: ['開けた農村部', 10],
@@ -90,9 +91,10 @@
   function activeInput(config, profiles = null) {
     const value = config?.format ? unwrapField(config) : config || {}, model = modelId(value), env = value.environment || defaults().environment;
     const result = {model_id: model, ground: env.ground};
-    if (model === 'surface-dominant-knife-edge-v1') {
+    if (['surface-dominant-knife-edge-v1','obstacle-aware-hybrid-v1'].includes(model)) {
       result.surface = env.surface; result.surface_sampling = value.propagation?.surface_sampling || defaults().propagation.surface_sampling;
     }
+    if (model === 'obstacle-aware-hybrid-v1') result.obstacle_profile = value.propagation?.obstacle_profile || {};
     if (model === 'terrain-p2108-height-v1') {
       const normalize = c => c ? {type: c.type, reference_height_m: c.reference_height_m, street_width_m: ['WATER_SEA', 'OPEN_RURAL'].includes(c.type) ? null : c.street_width_m} : null;
       result.sites = Object.fromEntries(Object.entries(env.sites || {}).map(([id, site]) => [id, normalize(site?.clutter)]));
@@ -109,12 +111,16 @@
     const model = modelId(config), env = config.environment;
     if (!['gsi_dem', 'registered_dem'].includes(env.ground?.kind)) issue('ground_missing', '地面データを選んでください。');
     if (env.ground?.kind === 'registered_dem' && (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(env.ground.dataset_id || '') || !/^[a-f0-9]{64}$/.test(env.ground.revision_sha256 || ''))) issue('dataset_missing', '登録済みデータセットと版を選んでください。');
-    if (model === 'surface-dominant-knife-edge-v1' && (env.ground?.kind !== 'registered_dem' || env.surface?.kind !== 'dataset_surface')) issue('surface_missing', 'DSMには登録済みDEM＋DSMペアが必要です。');
+    if (['surface-dominant-knife-edge-v1','obstacle-aware-hybrid-v1'].includes(model) && (env.ground?.kind !== 'registered_dem' || env.surface?.kind !== 'dataset_surface')) issue('surface_missing', 'DSMには登録済みDEM＋DSMペアが必要です。');
     if (model === 'terrain-p2108-height-v1') {
       const ids = sourceIds || config.network?.nodes?.map(node => node.id) || config.nodes.map(node => node.id);
       for (const id of ids) { const message = clutterIssue(env.sites?.[id]?.clutter); if (message) issue('clutter_context_missing', `N${id}: ${message}`, id); }
       if (receiver) { const message = clutterIssue(env.receiver_clutter); if (message) issue('clutter_context_missing', '評価受信点: ' + message); }
       for (const p of profiles) if (p.settings.frequency_mhz < 30 || p.settings.frequency_mhz > 3000) issue('model_out_of_range', `${p.id}: P.2108は30〜3000 MHzに対応します。`);
+    }
+    if (model === 'obstacle-aware-hybrid-v1') for (const p of profiles) {
+      const f=p.settings.frequency_mhz;
+      if (!(f>=900&&f<=930||f>=2400&&f<=2500)) issue('model_out_of_range', `${p.id}: DSM推定は900–930 / 2400–2500 MHzのみ対応します。`);
     }
     if (model !== 'fspl-dominant-knife-edge-v1') for (const p of profiles) {
       if (!p.settings.extra_loss_db) continue;
@@ -132,12 +138,12 @@
     const model = value?.propagation?.model_id || value?.model_id || value?.model || modelId(value), ground = value?.environment?.ground;
     return `${MODELS[model] || model}${ground?.dataset_id ? ' / ' + ground.dataset_id + ' / ' + ground.revision_sha256.slice(0, 10) : ''}`;
   }
-  const reasons = {surface_context_missing:'DSM未選択：環境データを探す・取り込むからDEMとDSMを選択してください', extra_loss_unconfirmed:'既存の追加損失の扱いを指定してください', ground_nodata: '地面標高が欠損', surface_nodata: 'DSMが欠損', environment_inconsistent: 'DEMとDSMが不整合', endpoint_surface_ambiguous: 'アンテナがDSM上面より低く空間を確定できない', geometry_resolution_failed: '経路の分解能を確保できない', clutter_context_missing: '周辺環境が未設定', model_out_of_range: 'モデルの適用範囲外', source_location: '基準局の位置', dem_unavailable: '地面標高を取得できない', source_context_mismatch: '測定時の固定局条件と不一致'};
+  const reasons = {surface_context_missing:'DSM未選択：環境データを探す・取り込むからDEMとDSMを選択してください', extra_loss_unconfirmed:'既存の追加損失の扱いを指定してください', ground_nodata: '地面標高が欠損', surface_nodata: 'DSMが欠損', surface_outside_coverage: 'DSMの登録範囲外', ground_outside_coverage: 'DEMの登録範囲外', same_assumed_hard_obstacle: '同一hard仮定区間内の両端点（適用範囲外）', environment_inconsistent: 'DEMとDSMが不整合', endpoint_surface_ambiguous: 'アンテナがDSM上面より低く空間を確定できない', geometry_resolution_failed: '経路の分解能を確保できない', clutter_context_missing: '周辺環境が未設定', model_out_of_range: 'モデルの適用範囲外', source_location: '基準局の位置', dem_unavailable: '地面標高を取得できない', source_context_mismatch: '測定時の固定局条件と不一致'};
   const reasonLabel = reason => reasons[reason] || reason || '不明';
   function lossText(link) {
     const b = link?.loss_breakdown;
     if (!b) return link ? `回折 ${Number(link.diffraction_db).toFixed(1)} dB` : '';
-    return [['fspl_db', '自由空間'], ['base_diffraction_db', '基礎回折'], ['clutter_tx_db', '端点A補正'], ['clutter_rx_db', '端点B補正'], ['extra_loss_db', '実効追加損失'], ['total_loss_db', '総損失']].filter(([key]) => finite(b[key])).map(([key, label]) => `${label} ${b[key].toFixed(2)} dB`).join(' / ');
+    return [['fspl_db', '自由空間'], ['base_diffraction_db', '基礎回折'], ['hard_increment_db','hard回折増分'], ['soft_db','generic透過近似'], ['terminal_building_db','端点仮定損失'], ['clutter_tx_db', '端点A補正'], ['clutter_rx_db', '端点B補正'], ['extra_loss_db', '実効追加損失'], ['total_loss_db', '総損失']].filter(([key]) => finite(b[key])).map(([key, label]) => `${label} ${b[key].toFixed(2)} dB`).join(' / ');
   }
   return {VERSION, MODELS, CLUTTER, SETTINGS, copy, stable, unwrapField, encodeField, modelId, defaults, ensure, validateVersions, defaultClutter, clutterIssue, settingsSnapshot, policyMatches, activeInput, preflight, requireReady, sourceLabel, summary, reasonLabel, lossText};
 });

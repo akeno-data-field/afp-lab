@@ -9,9 +9,11 @@ import math
 
 from .environment import (
     EnvironmentContext, EnvironmentError, MODELS, TERRAIN_MODEL, SURFACE_MODEL,
-    P2108_MODEL, canonical_digest, environmental_error, normalize_environment,
+    P2108_MODEL, OBSTACLE_MODEL, canonical_digest, environmental_error, normalize_environment,
     normalize_propagation, normalize_radio_settings, resolve_environment,
 )
+
+from . import obstacle_loss
 
 PropagationError = EnvironmentError
 EARTH = 6371008.8
@@ -67,6 +69,11 @@ def preflight_radio_profiles(propagation, profiles, *, load_native=False):
         if p['model_id'] == P2108_MODEL:
             from .clutter_p2108 import validate_frequency
             validate_frequency(settings['frequency_mhz'])
+        if p['model_id'] == OBSTACLE_MODEL:
+            try:
+                obstacle_loss.band_for(p['obstacle_profile'], settings['frequency_mhz'])
+            except ValueError as exc:
+                raise PropagationError('model_out_of_range', str(exc)) from exc
     if load_native and p['model_id'] == P2108_MODEL:
         from .clutter_p2108 import ensure_available
         ensure_available()
@@ -77,7 +84,7 @@ def preflight_environment(environment, propagation, endpoints=(), *, receiver=Fa
     """Pure completeness validation for known physical sites before a run."""
     e = environment.config if isinstance(environment, EnvironmentContext) else normalize_environment(environment)
     p = normalize_propagation(propagation)
-    if p['model_id'] == SURFACE_MODEL and e['surface'] is None:
+    if p['model_id'] in (SURFACE_MODEL, OBSTACLE_MODEL) and e['surface'] is None:
         raise PropagationError('surface_context_missing', 'Surface calculation requires a registered surface dataset')
     if p['model_id'] == P2108_MODEL:
         missing = []
@@ -123,7 +130,7 @@ def _endpoint(node, context, lat0, lon0):
 
 def _sample_geometry(a, b, context, lat0, lon0, step, p, max_samples):
     d = math.hypot(b['x'] - a['x'], b['y'] - a['y'])
-    key = (p['model_id'] == SURFACE_MODEL, lat0, lon0, step,
+    key = (p['model_id'] if p['model_id'] in (SURFACE_MODEL, OBSTACLE_MODEL) else TERRAIN_MODEL, lat0, lon0, step,
            a['x'], a['y'], a['antenna_m'], b['x'], b['y'], b['antenna_m'],
            canonical_digest(p['surface_sampling']))
     cached = context.cached_geometry(key)
@@ -134,14 +141,15 @@ def _sample_geometry(a, b, context, lat0, lon0, step, p, max_samples):
     max_samples = min(max_samples, context.geometry_remaining, context.evaluation_remaining)
     if max_samples < 3:
         raise PropagationError('computation_limit', 'Environment run has exhausted its sample budget', context.metrics)
-    if p['model_id'] == SURFACE_MODEL:
+    if p['model_id'] in (SURFACE_MODEL, OBSTACLE_MODEL):
         if context.config['surface'] is None or context.raster is None:
             raise PropagationError('surface_context_missing', 'Surface calculation requires a resolved registered surface')
         args = p['surface_sampling']
         try:
             geometry = context.raster.link_samples(a, b, lat0, lon0, max_samples=max_samples,
                 curve_tolerance_cells=args['curve_tolerance_cells'],
-                max_transform_depth=args['max_transform_depth'])
+                max_transform_depth=args['max_transform_depth'],
+                **({'allow_below_surface': True} if p['model_id'] == OBSTACLE_MODEL else {}))
         except (ValueError, OSError, RuntimeError) as exc:
             converted = environmental_error(exc)
             if converted is not None:
@@ -306,6 +314,20 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
     reference_heights = actual_heights
     correction_a = correction_b = 0.0
     base = physical
+    obstacle = None
+    obstacle_surface = None
+    if p['model_id'] == OBSTACLE_MODEL:
+        try:
+            obstacle = obstacle_loss.evaluate(geometry, p['obstacle_profile'], settings['frequency_mhz'],
+                                              actual_absolute, ground, _knife_edge, wavelength)
+        except obstacle_loss.SameAssumedTerminalObstacle as exc:
+            context.metrics['unknown_links'] += 1
+            raise PropagationError('same_assumed_hard_obstacle', str(exc)) from exc
+        except obstacle_loss.GeometryError as exc:
+            context.metrics['unknown_links'] += 1
+            raise PropagationError('geometry_resolution_failed', str(exc)) from exc
+        # DSM profile is for display only; its diffraction is not added to the budget.
+        obstacle_surface = _knife_edge(geometry['samples'], d, wavelength, *actual_absolute, surface=True)
     if p['model_id'] == P2108_MODEL:
         from .clutter_p2108 import height_gain
         reference_heights = (max(actual_heights[0], clutter_a['reference_height_m']),
@@ -318,7 +340,9 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
         correction_b = height_gain(settings['frequency_mhz'], actual_heights[1], clutter_b)
     fspl = 20 * math.log10(4 * math.pi * d / wavelength)
     extra = effective_extra_loss(p, settings, profile_id)
-    total = fspl + base['diffraction_db'] + correction_a + correction_b + extra
+    added = ({key: obstacle[key] for key in ('hard_increment_db', 'soft_db', 'terminal_building_db')}
+             if obstacle is not None else {})
+    total = fspl + base['diffraction_db'] + correction_a + correction_b + extra + sum(added.values())
     rssi = settings['tx_dbm'] + settings['antenna_gain_db'] - total
     if not all(math.isfinite(v) for v in (total, rssi)):
         raise PropagationError('model_calculation_failed', 'Propagation model returned a nonfinite result')
@@ -326,35 +350,40 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
     losses = {'fspl_db': fspl, 'base_diffraction_db': base['diffraction_db'],
               'clutter_tx_db': correction_a, 'clutter_rx_db': correction_b,
               'configured_extra_loss_db': settings['extra_loss_db'], 'extra_loss_db': extra,
-              'total_loss_db': total}
+              'total_loss_db': total, **added}
     quality = list(geometry.get('quality_flags', []))
     quality.append('single_dominant_knife_edge_approximation')
     if surface is not None:
         quality.append('surface_2_5d_no_material_or_lateral_paths')
     if reference is not None:
         quality.append('p2108_terminal_context_assumption')
+    if obstacle is not None:
+        quality.extend(obstacle['quality_flags'])
     provenance = {'environment': context.snapshot(), 'propagation': propagation_snapshot(p),
                   'sampling': copy.deepcopy(geometry.get('sampling', geometry.get('provenance', {}))),
                   'profile_id': profile_id or '__default__', 'radio_settings_sha256': canonical_digest(settings)}
     if native is not None:
         provenance['clutter_model'] = native
         provenance['terminal_contexts'] = {'tx': clutter_a, 'rx': clutter_b}
-    result = {'schema': 'afp-link-prediction-v2', 'status': 'ok', 'reason': None,
+    result = {'schema': 'afp-link-prediction-v3' if obstacle is not None else 'afp-link-prediction-v2', 'status': 'ok', 'reason': None,
               'model_id': p['model_id'], 'environment_digest': context.digest,
               'a': a['id'], 'b': b['id'], 'distance_m': round(d, 2),
               'los': physical['los'], 'fresnel60': physical['fresnel60'], 'los_basis': basis,
               'min_clearance_m': round(physical['min_clearance_m'], 2),
               'min_fresnel_ratio': round(physical['min_fresnel_ratio'], 3),
               'obstacle_m': round(base['obstacle_m'], 2),
-              'fspl_db': round(fspl, 3), 'diffraction_db': round(base['diffraction_db'], 3),
+              'fspl_db': round(fspl, 3), 'diffraction_db': round(base['diffraction_db'] + added.get('hard_increment_db', 0.), 3),
               'rssi_dbm': round(rssi, 3), 'margin_db': round(rssi - settings['sensitivity_dbm'], 3),
               'reachable': rssi >= settings['sensitivity_dbm'], 'profile': physical['profile'],
-              'ground_profile': ground['profile'], 'surface_profile': surface['profile'] if surface else None,
+              'ground_profile': ground['profile'], 'surface_profile': (surface or obstacle_surface)['profile'] if (surface or obstacle_surface) else None,
               'reference_profile': reference['profile'] if reference else None,
               'loss_breakdown': {key: round(value, 6) for key, value in losses.items()},
               'physical_geometry': _geometry_summary(physical, basis, endpoints, actual_heights),
               'reference_geometry': _geometry_summary(reference, 'terrain-reference', endpoints, reference_heights) if reference else None,
               'sample_count': len(geometry['samples']), 'geometry_reused': reused,
               'quality_flags': quality, 'provenance': provenance}
+    if obstacle is not None:
+        result['obstacle_summary'] = {key: value for key, value in obstacle.items() if key != 'segments'}
+        result['obstacle_segments'] = obstacle['segments']
     context.metrics['evaluated_links'] += 1
     return result

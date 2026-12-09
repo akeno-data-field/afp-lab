@@ -10,6 +10,7 @@
       <label>計算方法<select id="envModel"></select></label>
       <label>地面・表面データ<select id="envDataset"></select></label>
     </div><p id="envDataInfo" class="small"></p><p id="envModelInfo" class="small"></p>
+    <div id="envObstacleSection" hidden><label>分類不明の仮定<select id="envObstaclePolicy"><option value="generic">generic（既定・有限損失）</option><option value="unknown-as-hard">hard（感度分析）</option></select></label><p class="small">DSM上面は物体の材質を示しません。研究用仮説です。実アンテナ高は変更しません。</p></div>
     <div id="envClutterSection" hidden><div class="environment-grid">
       <label>周辺環境を設定する場所<select id="envSite"></select></label>
       <label>周辺の分類<select id="envClutterType"></select></label>
@@ -25,10 +26,10 @@
     <button type="button" id="envExplorer" class="primary">環境データを探す・取り込む</button>
     <button type="button" id="envReload">登録データ・利用可能な機能を更新</button>
     <section class="environment-compare" aria-labelledby="envCompareTitle"><h3 id="envCompareTitle">同じ条件でモデルを比べる</h3>
-      <p class="small">地面データ・配置・無線・実効追加損失を固定して、地形／DSM／P.2108を別々に評価します。計算できないモデルも理由を残します。</p>
+      <p class="small">地面データ・配置・無線・実効追加損失を固定して、地形／DSM／P.2108／Obstacle-awareを別々に評価します。計算できないモデルも理由を残します。</p>
       <div class="environment-grid"><label>比較する対象<select id="envCompareTarget"><option value="coverage">選択方式の到達範囲</option><option value="network">現在案の接続性</option></select></label>
       <div><button type="button" id="envCompareConditions">到達範囲の基準局・方式・格子を設定</button></div></div>
-      <div class="coverage-actions"><button type="button" id="envCompareRun" class="primary">同じ条件で3モデルを比較</button><button type="button" id="envCompareOpen">保存した比較を開く</button><input id="envCompareFile" type="file" accept=".json,application/json" hidden><button type="button" id="envCompareSave" disabled>モデル比較JSONを保存</button></div>
+      <div class="coverage-actions"><button type="button" id="envCompareRun" class="primary">同じ条件で4モデルを比較</button><button type="button" id="envCompareOpen">保存した比較を開く</button><input id="envCompareFile" type="file" accept=".json,application/json" hidden><button type="button" id="envCompareSave" disabled>モデル比較JSONを保存</button></div>
       <p id="envCompareStatus" class="small" role="status">範囲比較は到達範囲ツールで選んだ基準局・プロファイル・格子を使います。</p><div id="envCompareResults" class="environment-compare-scroll"></div>
     </section>`;
   el('pwStatus').after(panel);
@@ -38,6 +39,7 @@
     'fspl-dominant-knife-edge-v1': '地面DEMによる自由空間＋単一卓越回折の予測です。建物・樹木の高さは含みません。',
     'surface-dominant-knife-edge-v1': 'DEMを地面、DSMを遮蔽物上面として計算します。アンテナを屋根上へ自動で移動しません。樹冠下など上面だけでは判断できない場所は不明になります。',
     'terrain-p2108-height-v1': '地形の基礎計算とP.2108 §3.1の端点補正を組み合わせます。特定の建物の方角を表すモデルではありません。',
+    'obstacle-aware-hybrid-v1':'DSMの高さと通過長から分類不明障害物の損失を推定します。建物・植生の実際の種類は未確認。欠測は不明のままです。',
   };
   function change(label, action) {
     try { editConfig(label, () => { api.ensure(cfg); action(cfg); }); render(); }
@@ -49,7 +51,7 @@
   function observeComparisonInput(){const key=comparisonInputKey();if(key!==comparisonObservedKey){comparisonObservedKey=key;comparisonGeneration++;}}
   function downloadJSON(value,name){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),0);}
   function showModelComparison(report){
-    if(report?.schema!=='afp-model-comparison-v1'||!['coverage','network'].includes(report.target)||!Array.isArray(report.results)||!report.results.length||report.results.length>3)throw Error('未対応のモデル比較形式です。');
+    if(report?.schema!=='afp-model-comparison-v1'||!['coverage','network'].includes(report.target)||!Array.isArray(report.results)||!report.results.length||report.results.length>4)throw Error('未対応のモデル比較形式です。');
     const seen=new Set();for(const result of report.results){if(!Object.hasOwn(api.MODELS,result.model_id)||seen.has(result.model_id)||!['complete','unavailable'].includes(result.state))throw Error('モデル比較の列が不正です。');seen.add(result.model_id);if(result.state==='complete'){if(report.target==='coverage'){window.AFPCoverage.validateReport(result.report);if(result.report.results.some(r=>r.plan.model!==result.model_id))throw Error('比較列と予測モデルが一致しません。');}else{window.AFPPlannerEvaluation.summarizeReport(result.report);if(result.report.plan.model!==result.model_id)throw Error('比較列と予測モデルが一致しません。');}}}
     if(report.results.some(r=>r.state==='unavailable'&&String(r.reason).includes('extra_loss_unconfirmed')))el('envExtraSection').open=true;
     comparison=report;const container=el('envCompareResults');container.replaceChildren();const table=document.createElement('table'),head=document.createElement('thead'),body=document.createElement('tbody'),tr=document.createElement('tr');
@@ -57,7 +59,7 @@
     const ids=report.target==='coverage'?[...new Set(report.results.flatMap(r=>r.state==='complete'?r.report.results.map(v=>v.plan.radio_profile.id):[]))]:['current'];
     if(!ids.length)ids.push('unavailable');
     for(const id of ids){const row=document.createElement('tr'),title=document.createElement('th');title.textContent=report.target==='network'?'現在案の需要経路':id==='unavailable'?'評価状態':id;row.append(title);
-      for(const model of Object.keys(api.MODELS)){const cell=document.createElement('td'),result=report.results.find(r=>r.model_id===model);if(!result)cell.textContent='未実行';else if(result.state==='unavailable')cell.textContent='計算不可：'+(typeof result.reason==='string'?api.reasonLabel(result.reason):JSON.stringify(result.reason));else if(report.target==='coverage'){const r=result.report.results.find(r=>r.plan.radio_profile.id===id);cell.textContent=r?`計算可能 ${r.summary.known} / 全 ${r.plan.cell_count}\n受信可能 ${r.summary.reachable} / 不明 ${r.summary.unknown}`:'この方式は未実行';}else{const v=result.report.summary;cell.textContent=`接続見込み ${v.predicted_feasible} / 需要 ${v.demand_count}\n不明 ${v.unknown} / 余裕不足 ${v.below_margin}\n互換経路なし ${v.no_compatible_route}`;}row.append(cell);}body.append(row);
+      for(const model of Object.keys(api.MODELS)){const cell=document.createElement('td'),result=report.results.find(r=>r.model_id===model);if(!result)cell.textContent='未実行';else if(result.state==='unavailable')cell.textContent='計算不可：'+(typeof result.reason==='string'?api.reasonLabel(result.reason):JSON.stringify(result.reason));else if(report.target==='coverage'){const r=result.report.results.find(r=>r.plan.radio_profile.id===id);cell.textContent=r?`計算可能 ${r.summary.known} / 全 ${r.plan.cell_count}\n受信可能 ${r.summary.reachable} / 不明 ${r.diagnostics?.unknown??r.summary.unknown}${r.diagnostics ? '\n'+Object.entries(r.diagnostics.unknown_reasons).map(([k,v])=>api.reasonLabel(k)+': '+v).join(' / ')+' / 除外 '+r.diagnostics.excluded : ''}`:'この方式は未実行';}else{const v=result.report.summary;cell.textContent=`接続見込み ${v.predicted_feasible} / 需要 ${v.demand_count}\n不明 ${v.unknown} / 余裕不足 ${v.below_margin}\n互換経路なし ${v.no_compatible_route}`;}row.append(cell);}body.append(row);
     }
     const actions=document.createElement('tr');actions.append(document.createElement('th'));
     for(const model of Object.keys(api.MODELS)){const cell=document.createElement('td'),result=report.results.find(r=>r.model_id===model);if(result?.state==='complete'){const show=document.createElement('button');show.type='button';show.textContent='このモデルを地図で見る';show.onclick=()=>{try{if(report.target==='coverage')window.AFPCoverage.showComparisonReport(result.report);else window.AFPNetwork.openSavedReport(result.report);}catch(error){el('envCompareStatus').textContent=error.message;}};const save=document.createElement('button');save.type='button';save.textContent='個別結果を保存';save.onclick=()=>downloadJSON(result.report,model+'-'+report.target+'.json');cell.append(show,save);}actions.append(cell);}body.append(actions);container.append(table);el('envCompareSave').disabled=false;
@@ -66,7 +68,7 @@
   el('envCompareConditions').onclick=()=>{if(el('envCompareTarget').value==='coverage')window.AFPCoverage.open(undefined,'profiles');else window.AFPNetwork.open();};
   el('envCompareRun').onclick=async()=>{
     if(busy||comparing)return;let generation,completionMessage='';
-    try{const target=el('envCompareTarget').value,base=target==='coverage'?window.AFPCoverage.comparisonRequest():{config:window.AFPNetwork.configForNetwork(),profiles:api.copy(window.AFPNetwork.profiles())};api.ensure(base.config);const request={...base,target,models:Object.keys(api.MODELS)};observeComparisonInput();generation=comparisonGeneration;const key=comparisonInputKey();comparing=true;setBusy(true);el('envCompareStatus').textContent='同じ入力から3モデルを順に計算しています…';const response=await covPost('/api/environment/compare',request);observeComparisonInput();if(generation!==comparisonGeneration){completionMessage='計算中に条件が変わりました。保存した比較は現在案に適用していません。';return;}showModelComparison(response.report);comparisonKey=key;completionMessage='3モデルの結果を保存しました。計算不可の理由と不明点を含めて比較してください。';}
+    try{const target=el('envCompareTarget').value,base=target==='coverage'?window.AFPCoverage.comparisonRequest():{config:window.AFPNetwork.configForNetwork(),profiles:api.copy(window.AFPNetwork.profiles())};api.ensure(base.config);const request={...base,target,models:Object.keys(api.MODELS)};observeComparisonInput();generation=comparisonGeneration;const key=comparisonInputKey();comparing=true;setBusy(true);el('envCompareStatus').textContent='同じ入力から4モデルを順に計算しています…';const response=await covPost('/api/environment/compare',request);observeComparisonInput();if(generation!==comparisonGeneration){completionMessage='計算中に条件が変わりました。保存した比較は現在案に適用していません。';return;}showModelComparison(response.report);comparisonKey=key;completionMessage='4モデルの結果を保存しました。計算不可の理由と不明点を含めて比較してください。';}
     catch(error){completionMessage='モデル比較を実行できません：'+error.message;}finally{comparing=false;setBusy(false);if(completionMessage)el('envCompareStatus').textContent=completionMessage;}
   };
   el('envCompareSave').onclick=()=>{if(comparison)downloadJSON(comparison,'environment-model-comparison.json');};
@@ -124,6 +126,8 @@
     const dataset = selectedDataset();
     el('envDataInfo').textContent = env.ground?.kind === 'registered_dem' ? `${dataset?.label || env.ground.dataset_id || 'データ未選択'} / revision ${env.ground.revision_sha256 || '未指定'}。${dataset ? '登録時に固定したDEM・DSMを使います。' : '保存された参照は保持しています。計算には同じ登録データが必要です。'}` : '地理院の地面標高を使用します。背景地図の建物表示は計算用DSMではありません。';
     if(dataset){const display=v=>typeof v==='string'?v:JSON.stringify(v);el('envDataInfo').textContent+=` 出典：${display(dataset.source||'未確認')} / 測量時期：${display(dataset.acquisition_period||'未確認')} / 垂直基準：${display(dataset.vertical_reference||'未確定')} / 整合：${dataset.alignment_status||'未確認'} / 利用条件：${display(dataset.license||'要確認')}。`; }
+    el('envObstacleSection').hidden=model!=='obstacle-aware-hybrid-v1';
+    el('envObstaclePolicy').value=cfg.propagation?.obstacle_profile?.unknown_policy||'generic';
     el('envModelInfo').textContent = modelDescriptions[model]; el('envClutterSection').hidden = model !== 'terrain-p2108-height-v1';
     const sites = [new Option('評価受信点（到達範囲・移動実測）', '__receiver__'), ...cfg.nodes.map(n => new Option(`N${n.id} ${n.label || ''}`, String(n.id)))];
     if (!sites.some(o => o.value === siteChoice)) siteChoice = '__receiver__'; el('envSite').replaceChildren(...sites); el('envSite').value = siteChoice;
@@ -140,11 +144,15 @@
   }
   el('envModel').onchange = () => { const model = el('envModel').value; change('伝搬モデルの変更', config => {
     config.propagation.model_id = model;
-    if (model === 'surface-dominant-knife-edge-v1') {
+    if (model !== 'obstacle-aware-hybrid-v1') delete config.propagation.obstacle_profile;
+    if (['surface-dominant-knife-edge-v1','obstacle-aware-hybrid-v1'].includes(model)) {
       const current = selectedDataset();
       config.environment.surface = config.environment.ground.kind === 'registered_dem' && current?.surface_files?.length ? {kind: 'dataset_surface'} : null;
     }
   }); };
+  el('envObstaclePolicy').onchange=()=>change('障害物の推定仮定を変更',config=>{
+    config.propagation.obstacle_profile={...(config.propagation.obstacle_profile||{}),unknown_policy:el('envObstaclePolicy').value};
+  });
   el('envDataset').onchange = () => { const key = el('envDataset').value; change('環境データの変更', config => {
     if (key === '__gsi__') { config.environment.ground = {kind: 'gsi_dem'}; config.environment.surface = null; }
     else { const d = datasets.find(v => v.dataset_id + ':' + v.revision_sha256 === key); if (!d) throw Error('登録データを選んでください。'); config.environment.ground = {kind: 'registered_dem', dataset_id: d.dataset_id, revision_sha256: d.revision_sha256}; config.environment.surface = d.surface_files?.length ? {kind: 'dataset_surface'} : null; }
@@ -220,7 +228,7 @@
     svg.setAttribute('viewBox', '0 0 600 225'); svg.removeAttribute('hidden');
     let detail = svg.nextElementSibling;
     if (!detail?.classList.contains('environment-loss-detail')) { detail = document.createElement('p'); detail.className = 'small environment-loss-detail'; svg.after(detail); }
-    detail.textContent = api.lossText(link) + (link.los_basis ? ` / 見通し判定：${link.los_basis === 'surface' ? 'DSM上面' : '地形'}と実アンテナ` : '') + (link.quality_flags?.length ? ' / ' + link.quality_flags.join('、') : '');
+    detail.textContent = api.lossText(link) + (link.obstacle_summary ? ` / generic通過長 ${link.obstacle_summary.generic_length_m.toFixed(2)}m / 仮定 ${link.obstacle_summary.unknown_policy} / 端点上面下 ${JSON.stringify(link.obstacle_summary.endpoint_below_surface)}` : '') + (link.los_basis ? ` / 見通し判定：${link.los_basis === 'surface' ? 'DSM上面' : '地形'}と実アンテナ` : '') + (link.quality_flags?.length ? ' / ' + link.quality_flags.join('、') : '');
   }
   drawCoverageProfile = function(link, svg = el('coverageChart')) { drawProfile(link, svg); };
   const priorPost = covPost; covPost = function(path, body) {

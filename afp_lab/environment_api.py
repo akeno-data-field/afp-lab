@@ -4,7 +4,7 @@ import json
 import secrets
 from datetime import datetime, timezone
 
-from .environment import MODELS, TERRAIN_MODEL, SURFACE_MODEL, P2108_MODEL
+from .environment import MODELS, TERRAIN_MODEL, SURFACE_MODEL, P2108_MODEL, OBSTACLE_MODEL
 from .environment import normalize_environment, normalize_propagation, canonical_digest
 from .field_config import check_field, encode_field_document
 from .formats import producer
@@ -13,7 +13,7 @@ from . import planning_environment as environment
 
 ENVIRONMENT_ROUTES = ('/api/environment/compare',)
 LABELS = {TERRAIN_MODEL: 'DEM terrain', SURFACE_MODEL: 'DSM surface',
-          P2108_MODEL: 'DEM + P.2108 terminal clutter'}
+          P2108_MODEL: 'DEM + P.2108 terminal clutter', OBSTACLE_MODEL: 'Obstacle-aware (DSM hypotheses)'}
 
 
 def capabilities():
@@ -30,7 +30,10 @@ def capabilities():
                              available=raster['rasterio_available'],
                              reason=None if raster['rasterio_available'] else 'dependency_unavailable'),
                         dict(id=P2108_MODEL, label=LABELS[P2108_MODEL], available=native is not None,
-                             reason=reason)],
+                             reason=reason),
+                        dict(id=OBSTACLE_MODEL, label=LABELS[OBSTACLE_MODEL],
+                             available=raster['rasterio_available'],
+                             reason=None if raster['rasterio_available'] else 'dependency_unavailable')],
                 raster=raster, p2108=dict(available=native is not None,
                                         requirement=requirements(), implementation=native, reason=reason))
 
@@ -42,7 +45,7 @@ def datasets(server):
 def summary(model_id, report, target):
     if target == 'coverage':
         return dict(model_id=model_id, profiles=[dict(profile_id=r['plan']['radio_profile']['id'],
-                    cell_count=r['plan']['cell_count'], **r['summary']) for r in report['results']])
+                    cell_count=r['plan']['cell_count'], diagnostics=r.get('diagnostics'), **r['summary']) for r in report['results']])
     return dict(model_id=model_id, **report['summary'])
 
 
@@ -72,6 +75,8 @@ def handle(server, route, req):
     for model_id in models:
         candidate = copy.deepcopy(config)
         candidate['propagation']['model_id'] = model_id
+        if model_id != OBSTACLE_MODEL:
+            candidate['propagation'].pop('obstacle_profile', None)
         dem = None
         try:
             # Every model gets a separate context and complete profile set.

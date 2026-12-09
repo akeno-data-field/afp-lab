@@ -7,6 +7,7 @@ from .terrain import number, xy, latlon, path_model, propagation_settings, link_
 from .radio_profiles import validate_profile
 from . import planning_environment as environment
 from .formats import require_report
+from .coverage_diagnostics import summarize
 
 MAX_RADIUS_M=15000
 MAX_SOURCE_OFFSET_M=15000
@@ -153,6 +154,7 @@ def _compute_resolved(raw, request, p, dem, source_kind, progress):
         for d in ('up','down'):
             m=[c[d+'_margin_db'] for row in rows for c in row if c and not c.get('unknown') and c.get(d+'_margin_db') is not None]
             result['directional_summary'][d]={'known':len(m),'reachable':sum(v>=0 for v in m),'stable':sum(v>=p['stable_margin_db'] for v in m)}
+    result['diagnostics'] = summarize(rows)
     return environment.decorate(result, raw, request, dem, metrics)
 
 

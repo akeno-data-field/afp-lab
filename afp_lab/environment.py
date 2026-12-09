@@ -15,7 +15,8 @@ PROPAGATION_SCHEMA = 'afp-propagation-v1'
 TERRAIN_MODEL = 'fspl-dominant-knife-edge-v1'
 SURFACE_MODEL = 'surface-dominant-knife-edge-v1'
 P2108_MODEL = 'terrain-p2108-height-v1'
-MODELS = (TERRAIN_MODEL, SURFACE_MODEL, P2108_MODEL)
+from .obstacle_loss import MODEL as OBSTACLE_MODEL
+MODELS = (TERRAIN_MODEL, SURFACE_MODEL, P2108_MODEL, OBSTACLE_MODEL)
 RADIO_BOUNDS = {
     'frequency_mhz': (100, 6000), 'tx_dbm': (-50, 40),
     'sensitivity_dbm': (-180, -40), 'extra_loss_db': (0, 100),
@@ -27,6 +28,7 @@ CLUTTER_HEIGHTS = {
 }
 UNKNOWN_CODES = frozenset({
     'ground_nodata', 'surface_nodata', 'environment_inconsistent',
+    'surface_outside_coverage', 'ground_outside_coverage', 'same_assumed_hard_obstacle',
     'endpoint_surface_ambiguous', 'geometry_resolution_failed',
     'clutter_context_missing',
 })
@@ -149,7 +151,7 @@ def normalize_propagation(value=None):
     """Pure structural validation; completeness is checked immediately before use."""
     if value is None:
         value = {'schema': PROPAGATION_SCHEMA, 'model_id': TERRAIN_MODEL}
-    _object(value, {'schema', 'model_id', 'extra_loss_policy', 'surface_sampling'},
+    _object(value, {'schema', 'model_id', 'extra_loss_policy', 'surface_sampling', 'obstacle_profile'},
             'propagation', {'schema', 'model_id'})
     if value['schema'] != PROPAGATION_SCHEMA or value['model_id'] not in MODELS:
         raise EnvironmentError('invalid_propagation', 'Unknown propagation schema or model')
@@ -176,10 +178,19 @@ def normalize_propagation(value=None):
             raise EnvironmentError('invalid_propagation', 'extra-loss note must be text up to 2000 characters')
         normalized[ident] = {'settings': normalize_radio_settings(policy['settings']),
                              'action': action, 'basis': basis, 'note': note}
-    return {'schema': PROPAGATION_SCHEMA, 'model_id': value['model_id'],
+    result = {'schema': PROPAGATION_SCHEMA, 'model_id': value['model_id'],
             'extra_loss_policy': normalized,
             'surface_sampling': {'algorithm': algorithm, 'curve_tolerance_cells': tolerance,
                                  'max_transform_depth': depth}}
+    if value['model_id'] == OBSTACLE_MODEL:
+        from .obstacle_loss import normalize_profile
+        try:
+            result['obstacle_profile'] = normalize_profile(value.get('obstacle_profile'))
+        except ValueError as exc:
+            raise EnvironmentError('invalid_propagation', str(exc)) from exc
+    elif 'obstacle_profile' in value:
+        raise EnvironmentError('invalid_propagation', 'Obstacle profile requires the obstacle-aware model')
+    return result
 
 
 validate_propagation = normalize_propagation

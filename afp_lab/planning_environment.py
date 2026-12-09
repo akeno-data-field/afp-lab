@@ -99,7 +99,7 @@ def unknown_reason(exc):
 def result_details(value):
     return {k: copy.deepcopy(value[k]) for k in (
         'model_id', 'loss_breakdown', 'physical_geometry', 'reference_geometry',
-        'quality_flags', 'los_basis', 'sample_count') if k in value}
+        'quality_flags', 'los_basis', 'sample_count', 'obstacle_summary') if k in value}
 
 
 def validate_plan_model(plan):

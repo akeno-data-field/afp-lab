@@ -467,12 +467,13 @@ class RasterEnvironment:
         return result
 
     def link_samples(self, a, b, lat0, lon0, *, max_samples=4000000,
-                     curve_tolerance_cells=.1, max_transform_depth=24):
+                     curve_tolerance_cells=.1, max_transform_depth=24, allow_below_surface=False):
         self._link_work_count = 0
         try:
             return self._link_samples(a, b, lat0, lon0, max_samples=max_samples,
                                       curve_tolerance_cells=curve_tolerance_cells,
-                                      max_transform_depth=max_transform_depth)
+                                      max_transform_depth=max_transform_depth,
+                                      allow_below_surface=allow_below_surface)
         except RasterError as exc:
             exc.context['sample_count'] = max(exc.context.get('sample_count', 0), self._link_work_count)
             if exc.code == 'computation_limit':
@@ -480,7 +481,7 @@ class RasterEnvironment:
             raise
 
     def _link_samples(self, a, b, lat0, lon0, *, max_samples,
-                      curve_tolerance_cells, max_transform_depth):
+                      curve_tolerance_cells, max_transform_depth, allow_below_surface=False):
         if type(max_samples) is not int or max_samples < 3:
             raise ValueError('max_samples must be an integer >= 3')
         if (not isinstance(curve_tolerance_cells, (float, int))
@@ -532,7 +533,7 @@ class RasterEnvironment:
                 raise RasterError('computation_limit', 'DSM intervals exceed the sample budget')
         missing = _subtract(0.0, 1.0, covered)
         if missing:
-            raise RasterError('surface_nodata', 'DSM coverage does not span the entire path',
+            raise RasterError('surface_outside_coverage' if allow_below_surface else 'surface_nodata', 'DSM coverage does not span the entire path',
                               {'missing_intervals_m': [[s * distance, e * distance] for s, e in missing],
                                'missing_fraction': sum(e - s for s, e in missing)})
         # v2 also divides surface intervals at native ground-grid boundaries.
@@ -555,11 +556,14 @@ class RasterEnvironment:
                                 raise RasterError('computation_limit', 'Ground intervals exceed sample budget')
                 missing_ground = _subtract(0., 1., _union(ground_covered))
                 if missing_ground:
-                    raise RasterError('ground_nodata', 'DEM coverage does not span path',
+                    raise RasterError('ground_outside_coverage' if allow_below_surface else 'ground_nodata', 'DEM coverage does not span path',
                                       {'missing_intervals_m': [[l*distance,r*distance] for l,r in missing_ground]})
                 ground_events = sorted(events)
                 split = []
                 for start,end,index,row,col,contact in intervals:
+                    if allow_below_surface and start == end:
+                        split.append((start,end,index,row,col,contact))
+                        continue
                     points = [start] + ground_events[bisect.bisect_right(ground_events,start):bisect.bisect_left(ground_events,end)] + [end]
                     for l,r in zip(points,points[1:]):
                         split.append((l,r,index,row,col,contact))
@@ -591,9 +595,9 @@ class RasterEnvironment:
                     midpoint = position((start + end)/2)
                     # A tiny move toward the DSM cell interior resolves shared edges.
                     toward = tuple(m + (c-m)*1e-7 for m,c in zip(midpoint,center))
-                    candidates.append((t, surface, toward, toward))
+                    candidates.append((t, surface, toward, toward, start, end))
                 else:
-                    candidates.append((t, surface, center, position(t)))
+                    candidates.append((t, surface, center, position(t), start, end))
         if invalid:
             missing = _union(invalid)
             raise RasterError('surface_nodata', 'A DSM path cell has no valid elevation',
@@ -601,14 +605,15 @@ class RasterEnvironment:
                                'missing_fraction': sum(e - s for s, e in missing)})
         candidates.sort(key=lambda point: (point[0], point[1]))
         self._link_work_count = max(self._link_work_count, len(candidates))
-        grounds = self._sample_many('ground', [point for _, _, _, point in candidates],
-                                    towards=[center for _, _, center, _ in candidates])
+        grounds = self._sample_many('ground', [point for _, _, _, point, _, _ in candidates],
+                                    towards=[center for _, _, center, _, _, _ in candidates])
         if any(value is None for value in grounds):
             raise RasterError('ground_nodata', 'The DEM is missing at a required path sample')
         samples, rounded = [], 0
+        obstacle_intervals, obstacle_contacts = [], []
         quality_counts = {'roundoff': 0, 'small': 0, 'warning': 0}
         maximum = 0.
-        for (t, surface, _, _), ground in zip(candidates, grounds):
+        for (t, surface, _, _, start, end), ground in zip(candidates, grounds):
             effective, classification, difference = classify(ground, surface, self.quality_policy)
             if effective is None:
                 raise RasterError('environment_inconsistent', 'DSM elevation is below DEM beyond fixed policy',
@@ -619,12 +624,17 @@ class RasterEnvironment:
                 maximum = max(maximum, difference)
                 rounded += classification == 'roundoff'
             samples.append((t * distance, ground, effective))
+            if allow_below_surface:
+                if start == end:
+                    obstacle_contacts.append((t * distance, ground, effective))
+                elif t == (start + end) / 2:
+                    obstacle_intervals.append((start * distance, end * distance, ground, effective))
         endpoint_surface = [max(z for t, _, z in samples if t == target) for target in (0, distance)]
         endpoints = {key: {'ground_m': ground, 'surface_m': surface}
                      for key, ground, surface in zip(('a', 'b'), endpoint_ground, endpoint_surface)}
         for key, node in (('a', a), ('b', b)):
             info = endpoints[key]
-            if info['ground_m'] + node['antenna_m'] < info['surface_m']:
+            if not allow_below_surface and info['ground_m'] + node['antenna_m'] < info['surface_m']:
                 raise RasterError('endpoint_surface_ambiguous', 'An antenna is below the DSM upper surface',
                                   {'endpoint': key, 'endpoints': endpoints, 'sample_count': len(samples)})
         flags = ['boundary_contact'] if boundary_contact else []
@@ -633,6 +643,8 @@ class RasterEnvironment:
         if quality_counts['small'] or quality_counts['warning']:
             flags.append('surface_research_clamped')
         return {'distance_m': distance, 'samples': samples, 'endpoints': endpoints,
+                **({'obstacle_intervals': obstacle_intervals, 'obstacle_contacts': obstacle_contacts}
+                   if allow_below_surface else {}),
                 'quality_flags': flags, 'sample_count': len(samples),
                 'sampling': {'algorithm': self.sampling_algorithm, 'curve_tolerance_cells': curve_tolerance_cells,
                              **({'quality_policy': self.quality_policy, 'quality_counts': quality_counts,
