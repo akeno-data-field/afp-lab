@@ -390,6 +390,7 @@
       const c=context(),source=c.draftSource,profiles=eligibleProfiles();
       if (!source || profiles.length!==1) throw Error('作業中の基準地点と、この方式のプロファイルを一つ選んでください。');
       request={run_id:run.run_id,report_sha256:run.report_sha256,config:makeConfig(false),source_id:source.id,antenna_m:c.draftReceiverAntennaM ?? c.receiverAntennaM,profiles:copy(profiles)};
+      request.config=window.AFPEnvironment.preparePrediction(request.config,profiles);
       window.AFPEnvironment.requireReady(request.config,profiles,{sourceIds:[source.id],receiver:true});
     } catch(error) {info(error.message,'error');return;}
     observePredictionInputs(); const generation = predictionGeneration, sourceReference = run;

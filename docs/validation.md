@@ -1,5 +1,37 @@
 # Validation and evidence / 検証記録
 
+## Consolidated environment and Planner validation (2026-12-09)
+
+The operator completed the Yamanashi and Hyogo data acquisition, registration,
+coverage and section-inspection trials after correcting their Source Profiles.
+The three completed models reproduce their stored numerical projections before
+and after optimization. Akeno comparison time changed from 176.429 s to 14.579 s;
+Tatsuno from 47.487 s to 26.654 s. These are operator-local, same-case timings,
+not general speed or RF accuracy guarantees. See [consolidation evidence](consolidation-baseline.md)
+for workloads, model availability and replay commands. P.2108 was not configured
+in these two real-data comparisons.
+
+The operator's Windows run after 02d/03 completed 400 tests (397 passed, 3 skipped,
+no failures) and the UI was reported easier to operate. The subsequent integration preparation on Linux
+(Python 3.13.5, Node 22) passed 402 Python tests (3 skipped), 73 JavaScript tests,
+and the eight offline packet scenarios. With third-party site-packages excluded
+(`python -S`), 402 tests ran with 70 optional skips and no failures. The new
+synthetic four-model comparison exercised a test-double P.2108 adapter; the
+native P.2108 integration test was skipped because its optional package was
+unavailable on that Linux test host. After 04/05, the operator confirmed that both
+patches were already applied (reverse apply checks) and reported 406 Windows
+regression tests in 44.968 s (403 passed, 3 skipped, no failures). The native
+P.2108 availability check reported NTIA/ITS `proplib-p2108` 1.1.0, native 1.1,
+P.2108-2 (11/2026), section 3.1, and `P2108-1.1-x64.dll`. All five
+`tests.test_consolidation_release` tests passed on Windows, including the native
+four-model integration test. This completes the native synthetic integration
+check, not the real-data four-model replay. Shapely, Pyproj and Rasterio were
+available on the Linux test host; live PMTiles and WorldCover acquisition and a
+fresh optional-package installation were not independently verified. These
+results do not certify the model or hardware. Hosted Actions and a real-data
+comparison with all four models complete remain release checks. No private coordinates, data revisions or raw reports are
+included in this evidence summary.
+
 ## Field Survey firmware software verification
 
 Field Survey v0.1 has been implemented for an ATOM Lite fixed responder and a Cardputer-Adv survey terminal. The evidence below is software verification, not a physical radio experiment. Build/upload instructions are maintained in [the firmware guide](../firmware/README.md); measurement and wire semantics are maintained in [the protocol contract](../firmware/PROTOCOL.md).

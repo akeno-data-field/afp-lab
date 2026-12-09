@@ -33,6 +33,14 @@ class BaselineTests(unittest.TestCase):
         r=fixture(); s=copy.deepcopy(r); s['results'][0]['report']['results'][0]['cells'][0][0]['rssi_dbm']=-101; s['results'][0]['report']['results'][0]['cells'][0][1]['unknown']='surface_nodata'
         diff=b.differences(b.result_projection(r),b.result_projection(s))
         self.assertEqual(len(diff),2); self.assertIn('rssi_dbm',diff[0]['path'])
+    def test_full_model_gate_rejects_unavailable_or_subset(self):
+        r=fixture(); expected=['terrain','dsm']
+        self.assertFalse(b.all_models_completed(r,expected))
+        r['results'][1]['state']='complete'
+        self.assertTrue(b.all_models_completed(r,expected))
+        r['request_snapshot']['models']=['terrain']
+        self.assertFalse(b.all_models_completed(r,expected))
+        self.assertFalse(b.all_models_completed(r,['terrain','dsm','p2108','obstacle']))
     def test_invalid_schema(self):
         r=fixture(); r['schema']='unknown'; self.assertRaises(ValueError,b.request_from_report,r)
     def test_replay_instrumentation(self):

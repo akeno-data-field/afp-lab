@@ -9,8 +9,8 @@
   const VERSION = '0.9.0';
   const MODELS = {
     'fspl-dominant-knife-edge-v1': '地形のみ',
-    'surface-dominant-knife-edge-v1': '地表面を使う（DSM）',
     'terrain-p2108-height-v1': '周辺環境で補正（P.2108）',
+    'surface-dominant-knife-edge-v1': '地表面を使う（DSM）',
     'obstacle-aware-hybrid-v1': '障害物を考慮する（DSM推定）',
   };
   const DIFFRACTION_ENGINES = {'single-dominant-knife-edge-v1':'単一卓越ナイフエッジ（従来）','p526-16-delta-bullington-land-v1':'Delta-Bullington（P.526-16・陸地仮定）'};
@@ -65,6 +65,30 @@
     return {environment: {schema: 'afp-environment-v1', ground: {kind: 'gsi_dem'}, surface: null, sites: {}, receiver_clutter: null},
       propagation: {schema: 'afp-propagation-v1', model_id: 'fspl-dominant-knife-edge-v1', extra_loss_policy: {},
         surface_sampling: {algorithm: 'native-cell-entry-mid-exit-v1', curve_tolerance_cells: .1, max_transform_depth: 24}}};
+  }
+  function newFieldDefaults() {
+    const result=defaults();
+    result.propagation.diffraction_engine='p526-16-delta-bullington-land-v1';
+    return result;
+  }
+  // Only new GUI evaluations materialize implicit decisions. Old stored
+  // documents/reports and the engine's historical semantics stay unchanged.
+  function preparePrediction(config, profiles, {force=false}={}) {
+    const result=copy(config);
+    if(!result.environment&&!force)return result;
+    ensure(result);
+    const policies=result.propagation.extra_loss_policy ||= {};
+    for(const p of profiles){
+      if(!p.settings.extra_loss_db)continue;
+      const policy=own(policies,p.id)?policies[p.id]:null;
+      if(!policy||policy.action==='omit'&&!policyMatches(policy,p.settings)){
+        // Own property even for IDs such as __proto__; no prototype setters.
+        Object.defineProperty(policies,p.id,{enumerable:true,configurable:true,writable:true,value:{settings:settingsSnapshot(p.settings),action:'omit',basis:'unspecified',note:'Default effective extra loss 0 dB'}});
+      }
+      // Explicit retain decisions (including stale ones) must be reviewed,
+      // never silently overwritten. A stale omission may safely be renewed.
+    }
+    return result;
   }
   function validateVersions(config) {
     if (config.environment !== undefined && (!object(config.environment) || config.environment.schema !== 'afp-environment-v1')) throw Error('未対応の環境設定バージョンです。');
@@ -127,9 +151,10 @@
       const f=p.settings.frequency_mhz;
       if (!(f>=900&&f<=930||f>=2400&&f<=2500)) issue('model_out_of_range', `${p.id}: DSM推定は900–930 / 2400–2500 MHzのみ対応します。`);
     }
-    if (model !== 'fspl-dominant-knife-edge-v1') for (const p of profiles) {
+    for (const p of profiles) {
       if (!p.settings.extra_loss_db) continue;
       const policy = config.propagation?.extra_loss_policy?.[p.id];
+      if(model==='fspl-dominant-knife-edge-v1'&&!policy)continue;
       if (!policyMatches(policy, p.settings) || !['retain', 'omit'].includes(policy.action) || policy.action === 'retain' && (policy.basis !== 'non_clutter' || !policy.note?.trim())) issue('extra_loss_policy_missing', `${p.id}: 追加損失の扱いと根拠を指定してください。`);
     }
     return issues;
@@ -150,5 +175,5 @@
     if (!b) return link ? `回折 ${Number(link.diffraction_db).toFixed(1)} dB` : '';
     return [['fspl_db', '自由空間'], ['base_diffraction_db', '基礎回折'], ['hard_increment_db','hard回折増分'], ['soft_db','植生・generic等の透過近似'], ['terminal_building_db','端点仮定損失'], ['clutter_tx_db', '端点A補正'], ['clutter_rx_db', '端点B補正'], ['extra_loss_db', '実効追加損失'], ['total_loss_db', '総損失']].filter(([key]) => finite(b[key])).map(([key, label]) => `${label} ${b[key].toFixed(2)} dB`).join(' / ');
   }
-  return {VERSION, MODELS, DIFFRACTION_ENGINES, diffractionId, diffractionLabel, CLUTTER, SETTINGS, copy, stable, unwrapField, encodeField, modelId, defaults, ensure, validateVersions, defaultClutter, clutterIssue, settingsSnapshot, policyMatches, activeInput, preflight, requireReady, sourceLabel, summary, reasonLabel, lossText};
+  return {VERSION, MODELS, DIFFRACTION_ENGINES, diffractionId, diffractionLabel, CLUTTER, SETTINGS, copy, stable, unwrapField, encodeField, modelId, defaults, newFieldDefaults, preparePrediction, ensure, validateVersions, defaultClutter, clutterIssue, settingsSnapshot, policyMatches, activeInput, preflight, requireReady, sourceLabel, summary, reasonLabel, lossText};
 });

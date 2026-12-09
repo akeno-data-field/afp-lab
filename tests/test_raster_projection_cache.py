@@ -15,6 +15,11 @@ HAS_RASTERIO = importlib.util.find_spec('rasterio') is not None
 class UncachedRasterEnvironment(RasterEnvironment):
     """Pre-consolidation projection path, retained solely as a test oracle."""
 
+    def _candidate_pixels(self, kind, index, positions, batch):
+        # Keep the historical per-file projection oracle independent of the
+        # subsequent candidate-pruning optimization.
+        return self._pixels(kind, index, positions)
+
     def _pixels(self, kind, index, positions):
         reader = self._reader(kind, index)
         xs, ys = self._rio.warp.transform('EPSG:4326', reader.crs,

@@ -84,6 +84,7 @@ class EngineIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(loss['base_diffraction_db'],v['diffraction_evidence']['base']['loss_db'],places=5)
         self.assertAlmostEqual(loss['total_loss_db'],loss['fspl_db']+loss['base_diffraction_db']+8.,places=5)
 
+    @unittest.skipUnless(stage_c.HAS_CLASSIFICATION, 'Optional classification dependencies are not installed')
     def test_registered_classified_hard_uses_same_engine(self):
         fixture=stage_c.NativeClassificationTests('test_real_registered_classes_different_losses')
         self.addCleanup(fixture.doCleanups);fixture.setUp()

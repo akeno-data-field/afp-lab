@@ -197,6 +197,17 @@ def replay(req, output, cache, store, offline=True, profile=False):
     return result['report'], elapsed, events
 
 
+def all_models_completed(report, model_ids):
+    """Reject subset or unavailable-model replays as a full integration pass."""
+    expected = set(model_ids)
+    results = report['results']
+    requested = report['request_snapshot']['models']
+    return (len(requested) == len(expected) and set(requested) == expected
+            and len(results) == len(expected)
+            and {m['model_id'] for m in results} == expected
+            and all(m['state'] == 'complete' for m in results))
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     choice=parser.add_mutually_exclusive_group(required=True)
@@ -209,6 +220,7 @@ def main(argv=None):
     parser.add_argument('--out',type=Path,default=ROOT/'experiments'/'consolidation')
     parser.add_argument('--online',action='store_true',help='Permit GSI network access (default: offline)')
     parser.add_argument('--profile',action='store_true',help='Capture cProfile; profiling overhead affects timings')
+    parser.add_argument('--require-all-models',action='store_true',help='Require all four models complete in both reference and replay')
     args=parser.parse_args(argv)
     if args.list or args.case:
         reports=find_reports(args.search_root)
@@ -222,6 +234,11 @@ def main(argv=None):
     else:
         source=args.report
     old=load(source); req=request_from_report(old); ground=ground_from_request(req)
+    if args.require_all_models:
+        sys.path.insert(0,str(ROOT))
+        from afp_lab.environment import MODELS
+        if not all_models_completed(old, MODELS):
+            parser.error('The reference must contain all four completed models; configure P.2108 and save a new comparison first')
     print(f'Input: {source}\nDataset: {ground}\nCoverage: {req["coverage"]}\nModels: {req["models"]}',flush=True)
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     out=args.out/stamp; out.mkdir(parents=True,exist_ok=False)
@@ -242,10 +259,15 @@ def main(argv=None):
         meta.update(status='failed',error=f'{type(exc).__name__}: {exc}')
         dump(out/'baseline.json',meta)
         raise
+    if args.require_all_models:
+        meta['all_models_completed'] = all_models_completed(new, MODELS)
     dump(out/'baseline.json',meta)
     print(f'Output: {out}\nElapsed: {elapsed:.3f} s (profiling={args.profile})\nExact result projection: {not diff}',flush=True)
     if diff:
         print('Differences:',json.dumps(diff,ensure_ascii=False,indent=2),flush=True)
+    if args.require_all_models and not meta['all_models_completed']:
+        print('Not all four models completed; full integration gate failed.',file=sys.stderr)
+        return 3
     if not any(m['state']=='complete' for m in new['results']):
         print('No model completed; not a successful baseline.',file=sys.stderr)
         return 3

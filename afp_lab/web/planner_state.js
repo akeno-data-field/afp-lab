@@ -285,6 +285,9 @@
     function addNode(node, networkNode = null, settings = {}) {
       return transact('add', context => {
         if (!object(node) || !validId(node.id) || context.config.nodes.some(item => item.id === node.id)) throw Error('Invalid or duplicate node ID');
+        if(settings.autoOrigin && !context.config.nodes.length){
+          context.config.geography.origin_lat=node.lat;context.config.geography.origin_lon=node.lon;
+        }
         context.config.nodes.push(copy(node));
         context.selectedId = node.id;
         if (networkNode !== null) replaceNetwork(context, node.id, networkNode);

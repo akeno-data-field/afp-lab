@@ -20,6 +20,7 @@ from .environment_api import ENVIRONMENT_ROUTES, handle as handle_environment, c
 from .observation_predictions import PREDICTION_ROUTES, handle as handle_prediction
 from . import planning_environment as environment
 from . import __version__
+from .calculation_progress import Calculations, Cancelled, ROUTES as TRACKED_ROUTES, CONTROL_ROUTE
 OBS_ROUTES = ('/api/observation/preview','/api/observation/import','/api/observation/profile','/api/observation/compare','/api/observation/list','/api/observation/open')
 LIMIT = 256_000
 OBS_LIMIT = 12_000_000
@@ -96,6 +97,7 @@ class PlannerServer(ThreadingHTTPServer):
         self.dem_factory=dem_factory; self.source_kind=source_kind
         self.environment_store=Path(environment_store) if environment_store is not None else environment.DEFAULT_STORE
         self.token=secrets.token_hex(24); self.run_lock=threading.Lock()
+        self.calculations=Calculations()
         super().__init__(address, Handler)
     @property
     def origin(self): return f'http://127.0.0.1:{self.server_port}'
@@ -116,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
         if p=='/multi_radio.js': return self._send(200,(WEB_ROOT/'multi_radio.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/survey_overlay.js': return self._send(200,(WEB_ROOT/'survey_overlay.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/network_planner.js': return self._send(200,(WEB_ROOT/'network_planner.js').read_bytes(),'text/javascript; charset=utf-8')
-        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js', '/environment.js', '/environment_ui.js'):
+        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js', '/environment.js', '/environment_ui.js', '/calculation_progress.js'):
             return self._send(200,(WEB_ROOT/p[1:]).read_bytes(),'text/javascript; charset=utf-8')
         if p=='/planner_workspace.css': return self._send(200,(WEB_ROOT/'planner_workspace.css').read_bytes(),'text/css; charset=utf-8')
         if p=='/api/radio-profiles':return self._json(200,default_profiles())
@@ -137,13 +139,18 @@ class Handler(BaseHTTPRequestHandler):
         if route in ('/api/environment/explorer','/api/environment/uploads'):
             from .environment_explorer_api import post as explorer_post
             if explorer_post(self,route):return
-        if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*OVERLAY_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES,*ENVIRONMENT_ROUTES,*PREDICTION_ROUTES):return self._json(404,{'error':'Not found'})
+        if route not in (CONTROL_ROUTE,'/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*OVERLAY_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES,*ENVIRONMENT_ROUTES,*PREDICTION_ROUTES):return self._json(404,{'error':'Not found'})
         if self.headers.get_content_type()!='application/json':return self._json(415,{'error':'JSON required'})
         try:
             n=int(self.headers.get('Content-Length','0'))
             if not 1<=n<=(OBS_LIMIT if route in ('/api/observation/preview','/api/observation/import',*UPLOAD_ROUTES) else LIMIT):raise ValueError('Invalid request length')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Expected JSON object')
+            if route==CONTROL_ROUTE:return self._json(200,self.server.calculations.control(req))
+            calculation_id=req.pop('calculation_id',None)
+            if calculation_id is not None:
+                self.server.calculations.validate(calculation_id)
+                if route not in TRACKED_ROUTES:raise ValueError('Unsupported calculation route')
             if 'config' in req:
                 req['config']=decode_field_document(req['config'])
             handler=None
@@ -155,7 +162,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route in PREDICTION_ROUTES:handler=handle_prediction
             if handler is not None:
                 if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
-                try:result=handler(self.server,route,req)
+                try:
+                    with self.server.calculations.track(route,calculation_id) as progress:
+                        result=handler(self.server,route,req,**({"progress":progress} if progress else {}))
                 finally:self.server.run_lock.release()
                 # Complete the protected work before publishing its response. A client
                 # can send its next request as soon as the response bytes arrive.
@@ -169,7 +178,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(ident,str) or not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}',ident):raise ValueError('Invalid coverage run ID')
             if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
             dem=None
+            tracking=self.server.calculations.track(route,calculation_id)
             try:
+                progress=tracking.__enter__()
                 if route=='/api/coverage/profile':
                     saved=json.loads((self.server.output/'coverage'/ident/'coverage.json').read_text(encoding='utf-8'))
                     config=decode_field_document(saved['config'])
@@ -181,7 +192,9 @@ class Handler(BaseHTTPRequestHandler):
                         dest=self.server.output/'coverage'/name
                         print('Coverage:',name,flush=True)
                         dem=environment.get_environment(raw,self.server.cache,self.server.offline,dem_factory=self.server.dem_factory,store=self.server.environment_store)
-                        result=compute_coverage(raw,req['coverage'],dem,self.server.source_kind,lambda done,total:print(f'Coverage: {done}/{total} cells',flush=True))
+                        if progress:progress.phase('coverage')
+                        result=compute_coverage(raw,req['coverage'],dem,self.server.source_kind,progress or (lambda done,total:print(f'Coverage: {done}/{total} cells',flush=True)))
+                        if progress:progress.finish()
                         dest.mkdir(parents=True,exist_ok=False)
                         save_json(dest/'coverage.json',{'config':encode_field_document(raw),'request':req['coverage'],'result':result})
                         result={'run_id':name,'directory':str(dest.resolve()),'result':result}
@@ -192,9 +205,14 @@ class Handler(BaseHTTPRequestHandler):
                         result=run_layout(raw,dem,dest,req.get('compare',False),req.get('interval',3),self.server.source_kind)
                         result.update(report_url=f'/runs/{name}/index.html',directory=str(dest.resolve()))
             finally:
-                environment.close(dem)
-                self.server.run_lock.release()
+                try:
+                    environment.close(dem)
+                finally:
+                    try:tracking.__exit__(None,None,None)
+                    finally:self.server.run_lock.release()
             return self._json(200,result)
+        except Cancelled:
+            return self._json(409,{'error':'計算を中止しました。','reason':'calculation_cancelled'})
         except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
             error={'error':str(exc)}
             if getattr(exc,'code',None):error['reason']=exc.code

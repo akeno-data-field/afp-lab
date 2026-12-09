@@ -7,6 +7,7 @@ root.id='plannerWorkspace';
 root.setAttribute('aria-label','機器の配置を設計');
 root.innerHTML=`<div class="pw-header"><h2>何を、どこに設置しますか？</h2><p>機器を置いて設定し、配置を確認。問題のある機器を直して、同じ地図で試せます。</p></div>
 <div class="pw-toolbar" aria-label="配置の操作">
+<button type="button" id="pwNewField">新規フィールド</button>
 <button type="button" id="pwAddSite">＋ 測定・設置地点</button>
 <button type="button" id="pwAddSensor" class="primary">＋ 観測端末</button>
 <button type="button" id="pwAddRelay">＋ 中継候補</button>
@@ -17,7 +18,7 @@ root.innerHTML=`<div class="pw-header"><h2>何を、どこに設置しますか�
 <button type="button" id="pwOpenObservation">実測を重ねる</button>
 <button type="button" id="pwDetailsOpen" aria-controls="pwToolPanel" aria-expanded="false">設定・ツール</button>
 </div>
-<p id="pwStatus" class="pw-note" role="status" aria-live="polite">地図の機器を選ぶか、上のボタンで追加してください。</p>
+<p id="pwStatus" class="pw-note" role="status" aria-live="polite">地図の機器を選ぶか、上のボタンで追加してください。</p><div id="pwOriginWarning" class="pw-note" hidden><span id="pwOriginWarningText"></span> <button type="button" id="pwRecenterOrigin">地図中心を原点に変更</button></div>
 <div class="pw-main"><div class="pw-map-region"></div><aside class="pw-inspector" aria-label="選択した機器の設定">
 <label class="pw-field">編集する機器<select id="pwNodePicker" aria-label="編集する機器"></select></label>
 <p id="pwEmpty" class="pw-note">機器を追加するか、地図で選んでください。</p>
@@ -99,7 +100,7 @@ const state=window.AFPPlannerState.create({
   restoreMemento:(value,context)=>api.restoreMemento(value,context),
   onChange:change=>{
     if(change.type==='reset')return;
-    if(change.type==='undo'){el('originLat').value=cfg.geography.origin_lat;el('originLon').value=cfg.geography.origin_lon;api.syncProfileEditor();}
+    if(change.type==='undo'||change.label==='add'){el('originLat').value=cfg.geography.origin_lat;el('originLon').value=cfg.geography.origin_lon;}if(change.type==='undo')api.syncProfileEditor();
     cancelPlace();invalidate();refresh();
     const label={add:'機器の追加',edit:'機器の設定変更',remove:'機器の削除',installed:'現在案での使用設定',candidate:'比較候補の設定',network:'通信網の設定'}[change.label]||change.label;
     const current=api.evaluationState().status==='current';
@@ -308,7 +309,7 @@ function decorateMap(){
   }
 }
 function busyChanged(){
-  for(const id of ['pwAddSite','pwAddSensor','pwAddRelay','pwAddCollector','pwNodePicker','save','load','home','add'])el(id).disabled=editingBlocked()||!cfg;
+  for(const id of ['pwNewField','pwAddSite','pwAddSensor','pwAddRelay','pwAddCollector','pwNodePicker','save','load','home','add'])el(id).disabled=editingBlocked()||!cfg;
   el('pwUndo').disabled=editingBlocked()||!state.canUndo();
   el('pwCancelPlace').disabled=editingBlocked();
   el('pwViewCoverage').disabled=editingBlocked()||busy||selected==null;
@@ -329,7 +330,7 @@ function startEquipment(role,{installed=false}={}){
 function placeEquipment(role,point){
   attempt(()=>{
     if(role==='site'){
-      const id=nextId();state.addNode({id,label:`測定地点 ${id}`,...point,antenna_m:2,relay:false,channel:0});
+      const id=nextId();state.addNode({id,label:`測定地点 ${id}`,...point,antenna_m:2,relay:false,channel:0},null,{autoOrigin:true});
       cancelPlace();notice('地点を追加しました。「この機器から届く範囲を見る」から、役割や通信需要の設定なしで予測・実測を確認できます。');
       return;
     }
@@ -338,7 +339,7 @@ function placeEquipment(role,point){
     const node={id,label:`${labels[role]} ${id}`,...point,antenna_m:2,relay:false,channel:0};
     const networkNode={id,role,profiles:[]};
     if(role==='sensor')networkNode.demand={bytes_per_sample:32,interval_s:300};
-    state.addNode(node,networkNode,{installed:use,optionalCandidate:role==='relay'});
+    state.addNode(node,networkNode,{installed:use,optionalCandidate:role==='relay',autoOrigin:true});
     cancelPlace();notice(role==='sensor'?'観測端末を追加しました。32 B / 300秒は仮入力です。対応する通信方式を選んでください。':role==='relay'?(use?'中継局を現在案に追加しました。対応する通信方式を選び、配置を再確認してください。':'中継候補を追加しました。現在案では未使用です。通信方式を選び、使用または比較の対象にできます。'):'収集拠点を追加しました。対応する通信方式を選んでください。');
     el('editor').scrollIntoView({block:'nearest'});
   });
@@ -415,10 +416,12 @@ el('pwSavePrevious').onclick=()=>{if(!previousRecord)return;const url=URL.create
 for(const [id,role] of [['pwAddSite','site'],['pwAddSensor','sensor'],['pwAddRelay','relay'],['pwAddCollector','collector']])el(id).onclick=()=>startEquipment(role);
 el('pwCancelPlace').onclick=()=>{cancelPlace();notice('配置をキャンセルしました。');};
 el('pwUndo').onclick=undo;
+el('pwNewField').onclick=()=>el('newField').click();
 el('pwNodePicker').onchange=()=>choose(el('pwNodePicker').value===''?null:Number(el('pwNodePicker').value));
 el('pwInstalled').onchange=()=>attempt(()=>state.setInstalled(selected,el('pwInstalled').checked));
 el('pwCandidate').onchange=()=>attempt(()=>state.setOptionalCandidate(selected,el('pwCandidate').checked));
 el('pwDetailsOpen').onclick=()=>openDetails();
+el('pwRecenterOrigin').onclick=()=>{if(editingBlocked())return;if(confirm('地形計算の原点を現在の地図中心に変更しますか？ 機器の位置は変更しません。'))setOrigin(center.lat,center.lon);};
 for(const id of ['label','antenna','lat','lon','channel','relay','obsNodePower'])el(id)?.addEventListener('change',()=>{if(!editingBlocked())attempt(applyEditor);});
 el('mode').onchange=()=>{const next=el('mode').value;el('mode').value=renderedMode;attempt(()=>editConfig('従来の送信計画の変更',()=>{el('mode').value=next;}));};
 el('move').onclick=()=>{if(!editingBlocked()&&applyEditor())startPlace('move',selected);};

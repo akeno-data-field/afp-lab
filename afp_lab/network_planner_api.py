@@ -104,7 +104,7 @@ def saved_field(dest, report):
     return field
 
 
-def handle(server, route, req):
+def handle(server, route, req, *, progress=None):
     if route in ('/api/network-plan/restore', '/api/network-plan/profile', '/api/network-plan/flow', '/api/network-plan/capacity', '/api/network-plan/temporal', '/api/network-plan/optimize', '/api/network-plan/design'):
         name = req['run_id']
         if not isinstance(name, str) or not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}', name):
@@ -142,7 +142,9 @@ def handle(server, route, req):
     environment.preflight_plan(prepare(config, profiles))
     dem = get_dem(server, config, server.offline)
     try:
-        report = evaluate(config, profiles, dem, server.source_kind)
+        if progress:progress.phase('links')
+        report = evaluate(config, profiles, dem, server.source_kind, **({"progress":progress} if progress else {}))
+        if progress:progress.finish()
     finally:
         environment.close(dem)
     return save_plan(server, config, report)

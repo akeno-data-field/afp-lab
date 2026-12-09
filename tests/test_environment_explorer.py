@@ -130,3 +130,40 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(p['asset_count'],2);args={'plan_id':p['plan_id'],'plan_sha256':p['plan_sha256'],'accept_terms':True}
             self.assertEqual(e.download(args,lambda:None,lambda *x:None)['downloaded'],2)
             n=len(count);self.assertEqual(e.download(args,lambda:None,lambda *x:None)['reused'],2);self.assertEqual(len(count),n)
+
+    @unittest.skipUnless(HAS_PIL, 'optional image dependency')
+    def test_paired_download_review_requires_matching_receipts_and_explicit_registration(self):
+        from PIL import Image
+        from afp_lab.environment_explorer import review_metadata
+        def fake(url,hosts,limit):
+            if url.endswith('.txt'):return b'16/57287/25996\n'
+            im=Image.new('RGB',(512,512),(0,4,20 if 'hyogodem' in url else 120))
+            out=io.BytesIO();im.save(out,format='PNG');return out.getvalue()
+        noop=lambda *args:None
+        with tempfile.TemporaryDirectory() as t:
+            e=Explorer(t,fetcher=fake)
+            plan=e.query({'source_id':'gsj-hyogo-dem-dsm','bounds':cat.tile_bbox(16,57287,25996)},noop,noop)
+            result=e.download({'plan_id':plan['plan_id'],'plan_sha256':plan['plan_sha256'],'accept_terms':True},noop,noop)
+            meta=result['review_metadata'];self.assertEqual(meta['alignment_mode'],'profile_relative')
+            entries=[e.get('inputs',v['input_id']) for v in result['inputs']]
+            self.assertIsNone(review_metadata(entries[:1]));self.assertIsNone(review_metadata(entries+[{}]))
+            altered=copy.deepcopy(entries);altered[1]['profile']['data']['label']='different';self.assertIsNone(review_metadata(altered))
+            args=dict(inputs=result['inputs'],metadata=meta,quality_policy={'id':'strict-v1'})
+            with self.assertRaisesRegex(ValueError,'paired download'):
+                e.inspect(dict(args,inputs=result['inputs'][:1]),noop,noop)
+            with self.assertRaisesRegex(ValueError,'paired download'):
+                e.inspect(dict(args,metadata=dict(meta,alignment_evidence='unsupported')),noop,noop)
+            draft=e.inspect(args,noop,noop);self.assertTrue(draft['ready']);self.assertGreater(draft['quality_report']['counts']['valid'],0)
+            with self.assertRaisesRegex(ValueError,'Explicitly confirm'):
+                e.register({'draft_id':draft['draft_id'],'accept_policy':False},noop,noop)
+            e.register({'draft_id':draft['draft_id'],'accept_policy':True},noop,noop)
+
+    def test_builtin_review_only_inherited_for_matching_local_provider(self):
+        from afp_lab.environment_explorer import with_builtin_review
+        with tempfile.TemporaryDirectory() as t:
+            e=Explorer(t);builtin=e.profile('gsj-hyogo-dem-dsm');old=copy.deepcopy(builtin)
+            old['data'].pop('review_metadata');e.save_profile(old)
+            self.assertEqual(e.profile('gsj-hyogo-dem-dsm')['data']['review_metadata'],builtin['data']['review_metadata'])
+            self.assertNotIn('review_metadata',json.loads((e.root/'sources'/'gsj-hyogo-dem-dsm.json').read_text())['data'])
+            old['data']['decoder']['scale_m']=1
+            self.assertNotIn('review_metadata',with_builtin_review(old,builtin)['data'])

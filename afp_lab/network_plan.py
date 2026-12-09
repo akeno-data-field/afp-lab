@@ -104,7 +104,7 @@ def prepare(raw, profiles):
     return result
 
 
-def evaluate_links(plan, dem, metrics=None):
+def evaluate_links(plan, dem, metrics=None, progress=None):
     """Reuse each terrain section across profiles; retain missing evidence."""
     nodes={n['id']:dict(n) for n in plan['nodes']}
     profiles={p['id']:p for p in plan['profiles']}
@@ -119,7 +119,7 @@ def evaluate_links(plan, dem, metrics=None):
             if not missing_data(exc): raise
             n['ground_m']=None
     links=[]
-    for pair in plan['pairs']:
+    for index,pair in enumerate(plan['pairs']):
         a,b=nodes[pair['a']],nodes[pair['b']]
         section=None
         if not extended and a['ground_m'] is not None and b['ground_m'] is not None:
@@ -151,6 +151,7 @@ def evaluate_links(plan, dem, metrics=None):
                 link.update({k:v[k] for k in ('rssi_dbm','margin_db','los','fresnel60','diffraction_db')})
                 link['state']='eligible' if v['margin_db']>=plan['margin_db'] else 'below_margin'
             links.append(link)
+        if progress:progress(index+1,len(plan['pairs']))
     return links
 
 
@@ -227,20 +228,21 @@ def evaluate_routes(plan, links):
     return result
 
 
-def evaluate(raw, profiles, dem, source_kind='gsi_dem', *, dataset_store=None):
+def evaluate(raw, profiles, dem, source_kind='gsi_dem', *, dataset_store=None, progress=None):
     raw = check_field(raw)
     if source_kind not in environment.SOURCE_KINDS:
         raise ValueError('Invalid terrain source')
     plan=prepare(raw,profiles)
     environment.preflight_plan(plan)
     with environment.resolved(raw, dem, dataset_store) as context:
-        return _evaluate_resolved(raw, profiles, plan, context, source_kind)
+        return _evaluate_resolved(raw, profiles, plan, context, source_kind, progress)
 
 
-def _evaluate_resolved(raw, profiles, plan, dem, source_kind):
+def _evaluate_resolved(raw, profiles, plan, dem, source_kind, progress=None):
     source_kind = environment.actual_source(dem, source_kind)
     metrics = dict(profile_evaluations=0, pairs=[])
-    links=evaluate_links(plan,dem,metrics)
+    links=evaluate_links(plan,dem,metrics,progress)
+    if progress:progress.phase('routes')
     demands=evaluate_routes(plan,links)
     states=('predicted_feasible','unknown','below_margin','no_compatible_route')
     result = dict(schema=SCHEMA,source_kind=source_kind,plan=plan,links=links,demands=demands,

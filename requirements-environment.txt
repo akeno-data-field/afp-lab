@@ -1,4 +1,10 @@
-# Optional registered DEM/DSM support; legacy GSI calculations need neither package.
+# Optional environment features. GSI terrain and packet simulations need none.
 rasterio>=1.4,<2
-proplib-p2108==1.1.0
 Pillow>=10,<14
+# Classification of registered raster/vector layers and GSI building acquisition.
+shapely>=2,<3
+pyproj>=3.6,<4
+pmtiles
+mapbox-vector-tile
+# Platform-dependent native P.2108 implementation.
+proplib-p2108==1.1.0

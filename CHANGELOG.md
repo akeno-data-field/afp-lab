@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased — wide-area coverage and protocol research agenda (2026-12-02)
+## Unreleased — environment propagation and consolidation
+
+- Add region-independent DEM/DSM import, immutable revisions and quality review; Explorer catalogs and automatic acquisition with built-in Yamanashi and Hyogo profiles.
+- Four environment models, optional classified-obstacle hypotheses, independent legacy/Delta-Bullington diffraction selection, and saved model-comparison reports.
+- Reduce repeated raster projections, file opening and out-of-batch work; share registered raster resources across same-input comparisons. Preserve unknown reasons and frozen results.
+- Add cooperative calculation progress and cancellation; simplify new Field defaults and standard data acquisition. Preserve historical input semantics.
+- Add public single-station examples, four-model integration gates, optional dependency declarations and updated bilingual guidance. See [validation](docs/validation.md) and [consolidation evidence](docs/consolidation-baseline.md) for tested scope and open gates.
+
+### Earlier unreleased changes — wide-area coverage and protocol research agenda (2026-12-02)
 
 - Extend single-source coverage prediction to a 15 km radius, with 500 m grid spacing selected automatically for that radius. Keep the 10,000-cell and 4-million-profile-sample limits.
 - Separate the physical source placement boundary (origin +/-15 km per axis) from the virtual receiving grid, while keeping the existing projection and path model. Add a regression test for off-origin coverage and computation limits.

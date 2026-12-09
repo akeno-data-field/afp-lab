@@ -1,5 +1,6 @@
 """Synthetic, public-coordinate-independent Stage C tests."""
 import copy
+import importlib.util
 import json
 import math
 import tempfile
@@ -72,6 +73,8 @@ class LossTests(unittest.TestCase):
         with self.assertRaises(ValueError):tile_range([0,0,1,1])
 
 
+@unittest.skipUnless(all(importlib.util.find_spec(m) for m in ('shapely', 'rasterio', 'pyproj')),
+                     'Optional classification dependencies are not installed')
 class RegistryTests(unittest.TestCase):
     def setUp(self):
         self.t=tempfile.TemporaryDirectory();self.addCleanup(self.t.cleanup);self.dir=Path(self.t.name);self.store=self.dir/'store'

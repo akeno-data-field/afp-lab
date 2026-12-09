@@ -78,3 +78,26 @@ test('deleting a node removes only its environment, and undo restores it', () =>
   state.undo();assert.equal(raw.environment.sites['1'].clutter.type,'URBAN');
   assert.deepEqual(decodeField(env.encodeField(state.exportField())).config.environment,raw.environment);
 });
+
+test('new fields use Delta-Bullington, old saved conditions remain single edge', () => {
+  const raw=field(); env.ensure(raw);const old=env.encodeField(raw);
+  assert.equal(env.diffractionId(env.unwrapField(old)), 'single-dominant-knife-edge-v1');
+  assert.equal(env.diffractionId(env.newFieldDefaults()), 'p526-16-delta-bullington-land-v1');
+  assert.equal(env.modelId(env.newFieldDefaults()), 'fspl-dominant-knife-edge-v1');
+  assert.deepEqual(Object.keys(env.MODELS), ['fspl-dominant-knife-edge-v1','terrain-p2108-height-v1','surface-dominant-knife-edge-v1','obstacle-aware-hybrid-v1']);
+});
+test('new evaluation snapshots omit unspecified extra loss without rewriting saved inputs', () => {
+  const raw=field();env.ensure(raw);const p=profile(),before=clone(raw);
+  const frozen=env.preparePrediction(raw,[p]);
+  assert.equal(frozen.propagation.extra_loss_policy.test.action,'omit');
+  assert.deepEqual(raw,before);assert.equal(p.settings.extra_loss_db,15);
+  assert.deepEqual(env.preflight(frozen,[p]),[]);
+  frozen.propagation.extra_loss_policy.test.action='retain';
+  frozen.propagation.extra_loss_policy.test.basis='non_clutter';
+  frozen.propagation.extra_loss_policy.test.note='Cable';
+  assert.deepEqual(env.preparePrediction(frozen,[p]),frozen);
+  p.settings.tx_dbm++;
+  assert.deepEqual(env.preparePrediction(frozen,[p]),frozen);
+  assert.equal(env.preflight(frozen,[p])[0].code,'extra_loss_policy_missing');
+  const legacy=field();assert.deepEqual(env.preparePrediction(legacy,[p]),legacy);
+});

@@ -8,31 +8,30 @@
   panel.innerHTML = `<summary>地形・周辺環境 <span id="envSummary"></span></summary>
     <fieldset id="envControls"><div class="environment-grid">
       <label>環境モデル<select id="envModel"></select></label>
-      <label>回折計算方式（全環境モデル共通）<select id="envDiffraction"></select></label>
       <label>地面・表面データ<select id="envDataset"></select></label>
-    </div><p id="envDiffractionInfo" class="small"></p><p id="envDataInfo" class="small"></p><p id="envModelInfo" class="small"></p>
-    <div id="envObstacleSection" hidden><details open><summary>障害物分類レイヤー（任意）</summary><p class="small">選択した固定リビジョンだけを利用します。未登録・未分類はDSMのみの仮説になります。取得・登録は環境データExplorerの「障害物分類」へ。</p><div id="envClassLayers"></div></details><label>分類不明の仮定<select id="envObstaclePolicy"><option value="generic">generic（既定・有限損失）</option><option value="unknown-as-hard">hard（感度分析）</option></select></label><p class="small">DSM上面は物体の材質を示しません。研究用仮説です。実アンテナ高は変更しません。</p></div>
+    </div><p id="envModelInfo" class="small"></p><details><summary>データの出典・詳細条件</summary><p id="envDataInfo" class="small"></p><label>回折計算方式（全モデル共通）<select id="envDiffraction"></select></label><p id="envDiffractionInfo" class="small"></p></details>
+    <div id="envObstacleSection" hidden><details><summary>障害物分類レイヤー（任意）</summary><p class="small">選択した固定リビジョンだけを利用します。未登録・未分類はDSMのみの仮説になります。取得・登録は環境データExplorerの「障害物分類」へ。</p><div id="envClassLayers"></div></details><label>分類不明の仮定<select id="envObstaclePolicy"><option value="generic">generic（既定・有限損失）</option><option value="unknown-as-hard">hard（感度分析）</option></select></label><p class="small">DSM上面は物体の材質を示しません。研究用仮説です。実アンテナ高は変更しません。</p></div>
     <div id="envClutterSection" hidden><div class="environment-grid">
       <label>周辺環境を設定する場所<select id="envSite"></select></label>
       <label>周辺の分類<select id="envClutterType"></select></label>
-    </div><div id="envClutterValues" class="environment-grid">
+    </div><details id="envClutterValues"><summary>代表値・根拠（標準値から変更する場合）</summary><div class="environment-grid">
       <label>代表高さ R（地面から m）<input id="envReferenceHeight" type="number" min="0.01" step="0.1"></label>
       <label id="envStreetLabel">代表街路幅（m）<input id="envStreetWidth" type="number" min="0.01" step="0.1"></label>
       <label class="environment-wide">分類・代表値の根拠<input id="envClutterNote" maxlength="1000" placeholder="標準値、現地確認など"></label>
-    </div><p id="envClutterBasis" class="small"></p>
+    </div></details><p id="envClutterBasis" class="small"></p>
     <p class="small">Rは計算用の代表高さです。実アンテナの高さは各機器の「設置高さ」で指定します。評価受信点の条件は到達範囲全体と移動実測で共用する仮定です。</p></div>
     <details id="envExtraSection" hidden><summary>既存の追加損失の扱い <span id="envExtraCount"></span></summary>
-      <p class="small">建物・樹木への補正と重複しないよう、数値が0以外のプロファイルごとに選びます。元のプロファイルは変更しません。</p><div id="envExtraRows"></div>
+      <p class="small">既定は実効追加損失0 dB。機器・配線などの損失を維持する場合のみ根拠とともに指定します。元のプロファイル・保存済み結果は変更しません。</p><div id="envExtraRows"></div>
     </details></fieldset><p id="envAvailability" class="small" role="status"></p>
     <button type="button" id="envExplorer" class="primary">環境データを探す・取り込む</button>
     <button type="button" id="envReload">登録データ・利用可能な機能を更新</button>
-    <section class="environment-compare" aria-labelledby="envCompareTitle"><h3 id="envCompareTitle">同じ条件でモデルを比べる</h3>
+    <details class="environment-compare" aria-labelledby="envCompareTitle"><summary id="envCompareTitle">研究用：同じ条件でモデルを比べる</summary>
       <p class="small">地面データ・配置・無線・実効追加損失を固定して、地形／DSM／P.2108／Obstacle-awareを別々に評価します。計算できないモデルも理由を残します。</p>
       <div class="environment-grid"><label>比較する対象<select id="envCompareTarget"><option value="coverage">選択方式の到達範囲</option><option value="network">現在案の接続性</option></select></label>
       <div><button type="button" id="envCompareConditions">到達範囲の基準局・方式・格子を設定</button></div></div>
       <div class="coverage-actions"><button type="button" id="envCompareRun" class="primary">同じ条件で4モデルを比較</button><button type="button" id="envCompareOpen">保存した比較を開く</button><input id="envCompareFile" type="file" accept=".json,application/json" hidden><button type="button" id="envCompareSave" disabled>モデル比較JSONを保存</button></div>
       <p id="envCompareStatus" class="small" role="status">範囲比較は到達範囲ツールで選んだ基準局・プロファイル・格子を使います。</p><p id="envCompareEngineInfo" class="small"></p><div id="envCompareResults" class="environment-compare-scroll"></div>
-    </section>`;
+    </details>`;
   el('pwStatus').after(panel);
   let capabilities = null, datasets = [], classLayers = [], loadError = '', loading = false, siteChoice = '__receiver__', lastRows = '';
   let comparison=null,comparisonKey=null,comparisonGeneration=0,comparisonObservedKey=null,comparing=false;
@@ -69,7 +68,7 @@
   el('envCompareConditions').onclick=()=>{if(el('envCompareTarget').value==='coverage')window.AFPCoverage.open(undefined,'profiles');else window.AFPNetwork.open();};
   el('envCompareRun').onclick=async()=>{
     if(busy||comparing)return;let generation,completionMessage='';
-    try{const target=el('envCompareTarget').value,base=target==='coverage'?window.AFPCoverage.comparisonRequest():{config:window.AFPNetwork.configForNetwork(),profiles:api.copy(window.AFPNetwork.profiles())};api.ensure(base.config);const request={...base,target,models:Object.keys(api.MODELS)};observeComparisonInput();generation=comparisonGeneration;const key=comparisonInputKey();comparing=true;setBusy(true);el('envCompareStatus').textContent='同じ入力から4モデルを順に計算しています…';const ready=await covPost('/api/environment/compare',{...request,preflight_only:true});const unavailable=ready.results.filter(r=>r.state!=='ready');if(unavailable.length){const notes=unavailable.map(r=>`${api.MODELS[r.model_id]}：${api.reasonLabel(r.reason)} / ${r.message||''}`).join('\n');completionMessage='計算前チェック：'+notes;if(!confirm(notes+'\n\n準備できたモデルだけを計算しますか？'))return;if(unavailable.length===ready.results.length){completionMessage='計算可能なモデルがありません。'+notes;return;}}observeComparisonInput();if(generation!==comparisonGeneration){completionMessage='事前確認中に入力が変更されました。再実行してください。';return;}el('envCompareStatus').textContent='事前確認完了。モデルを計算しています…';const response=await covPost('/api/environment/compare',request);observeComparisonInput();if(generation!==comparisonGeneration){completionMessage='計算中に条件が変わりました。保存した比較は現在案に適用していません。';return;}showModelComparison(response.report);comparisonKey=key;completionMessage='4モデルの結果を保存しました。計算不可の理由と不明点を含めて比較してください。';}
+    try{const target=el('envCompareTarget').value,base=target==='coverage'?window.AFPCoverage.comparisonRequest():{config:window.AFPNetwork.configForNetwork(),profiles:api.copy(window.AFPNetwork.profiles())};base.config=api.preparePrediction(base.config,base.profiles,{force:true});const request={...base,target,models:Object.keys(api.MODELS)};observeComparisonInput();generation=comparisonGeneration;const key=comparisonInputKey();comparing=true;setBusy(true);el('envCompareStatus').textContent='同じ入力から4モデルを順に計算しています…';const ready=await covPost('/api/environment/compare',{...request,preflight_only:true});const unavailable=ready.results.filter(r=>r.state!=='ready');if(unavailable.length){const notes=unavailable.map(r=>`${api.MODELS[r.model_id]}：${api.reasonLabel(r.reason)} / ${r.message||''}`).join('\n');completionMessage='計算前チェック：'+notes;if(!confirm(notes+'\n\n準備できたモデルだけを計算しますか？'))return;if(unavailable.length===ready.results.length){completionMessage='計算可能なモデルがありません。'+notes;return;}}observeComparisonInput();if(generation!==comparisonGeneration){completionMessage='事前確認中に入力が変更されました。再実行してください。';return;}el('envCompareStatus').textContent='事前確認完了。モデルを計算しています…';const response=await covPost('/api/environment/compare',request);observeComparisonInput();if(generation!==comparisonGeneration){completionMessage='計算中に条件が変わりました。保存した比較は現在案に適用していません。';return;}showModelComparison(response.report);comparisonKey=key;completionMessage='4モデルの結果を保存しました。計算不可の理由と不明点を含めて比較してください。';}
     catch(error){completionMessage='モデル比較を実行できません：'+error.message;}finally{comparing=false;setBusy(false);if(completionMessage)el('envCompareStatus').textContent=completionMessage;}
   };
   el('envCompareSave').onclick=()=>{if(comparison)downloadJSON(comparison,'environment-model-comparison.json');};
@@ -105,11 +104,11 @@
       const policy = policies[p.id], valid = api.policyMatches(policy, p.settings), row = document.createElement('div'); row.className = 'environment-loss-row';
       const title = document.createElement('p'); title.textContent = `${p.id === '__default__' ? '従来の単一LoRa条件' : p.id}：${p.settings.extra_loss_db} dB / ${p.settings.frequency_mhz} MHz / TX ${p.settings.tx_dbm} dBm`;
       const selectLabel = document.createElement('label'); selectLabel.textContent = '今回の評価での扱い'; const select = document.createElement('select');
-      select.replaceChildren(new Option('選択してください', ''), new Option('機器・配線などの損失として維持', 'retain'), new Option('今回の計算では0 dBにする', 'omit')); select.value = valid ? policy.action : '';
+      select.replaceChildren(new Option('0 dB（既定）', ''), new Option('機器・配線などの損失として維持', 'retain'), new Option('今回の計算では0 dBにする', 'omit')); select.value = valid ? policy.action : policy?.action==='retain'?'retain':'';
       const noteLabel = document.createElement('label'); noteLabel.textContent = '建物・樹木の補正ではない根拠'; const note = document.createElement('input'); note.maxLength = 1000; note.value = valid ? policy.note || '' : ''; note.placeholder = '例：ケーブルとコネクタの損失'; note.disabled = select.value !== 'retain';
       function save() { change('追加損失の扱いの変更', config => { config.propagation.extra_loss_policy ||= {}; if (!select.value) delete config.propagation.extra_loss_policy[p.id]; else config.propagation.extra_loss_policy[p.id] = {settings: api.settingsSnapshot(p.settings), action: select.value, basis: select.value === 'retain' ? 'non_clutter' : 'unspecified', note: note.value.trim()}; }); }
       select.onchange = save; note.onchange = save; selectLabel.append(select); noteLabel.append(note); row.append(title, selectLabel, noteLabel);
-      if (policy && !valid) { const warning = document.createElement('p'); warning.className = 'small'; warning.textContent = 'プロファイルの数値が変わりました。扱いを選び直してください。'; row.append(warning); }
+      if (policy?.action==='retain' && !valid) { const warning = document.createElement('p'); warning.className = 'small'; warning.textContent = 'プロファイルの数値が変わりました。扱いを選び直してください。'; row.append(warning); }
       el('envExtraRows').append(row);
     }
   }
@@ -141,7 +140,7 @@
     el('envStreetLabel').hidden = ['WATER_SEA', 'OPEN_RURAL'].includes(clutter?.type);
     el('envClutterBasis').textContent = !clutter ? '分類を選ぶまで自動的な周辺環境の仮定は置きません。' : `${clutter.basis === 'standard_default' ? '勧告の標準値を使った仮定' : '利用者が指定した代表値'}。農村部・水面のR=10mは、その高さの障害物が存在するという意味ではありません。`;
     renderExtra(); el('envControls').disabled = editingBlocked(); el('envReload').disabled = loading || busy;
-    const c = modelCapability(model), issues = api.preflight(cfg, window.AFPNetwork?.profiles?.() || []);
+    const c = modelCapability(model), activeProfiles=window.AFPNetwork?.profiles?.() || [], issues = api.preflight(api.preparePrediction(cfg,activeProfiles), activeProfiles);
     el('envCompareRun').disabled=busy||comparing||!capabilities;el('envCompareSave').disabled=!comparison;el('envCompareOpen').disabled=busy||comparing;
     el('envCompareConditions').textContent=el('envCompareTarget').value==='coverage'?'到達範囲の基準局・方式・格子を設定':'現在案の用途・無線・需要を設定';
     if(comparison&&!comparing)el('envCompareStatus').textContent=comparisonKey===comparisonInputKey()?'同じ入力条件で計算した保存結果です。モデル差は信頼区間ではありません。':'保存時の条件でのモデル比較です。現在の入力とは別です。';
@@ -184,10 +183,13 @@
   el('envReload').onclick = reload;
   let explorerWindow=null;
   function explorerBounds(){
-    const points=cfg?.nodes||[], lng=points.map(n=>n.lon),lat=points.map(n=>n.lat);
-    if(!points.length)return null;
-    const n=points.find(n=>n.id===Number(el('mrSource')?.value)),r=el('mrRadius')?.valueAsNumber;
-    if(n&&Number.isFinite(r)&&r>0){const dy=r/111195,dx=dy/Math.max(.01,Math.cos(n.lat*Math.PI/180));lng.push(n.lon-dx,n.lon+dx);lat.push(n.lat-dy,n.lat+dy);}
+    const points=cfg?.nodes||[];if(!points.length)return null;
+    const lng=points.map(n=>n.lon),lat=points.map(n=>n.lat);
+    if(el('envCompareTarget')?.value==='coverage'){
+      const obs=window.AFPCoverage?.captureDisplay()?.mode==='observation',o=obs?coverageOptions():{source_id:Number(el('mrSource')?.value),radius_m:el('mrRadius')?.valueAsNumber};
+      const n=points.find(n=>n.id===o.source_id),r=o.radius_m;
+      if(n&&Number.isFinite(r)&&r>0){const dy=r/111195,dx=dy/Math.max(.01,Math.cos(cfg.geography.origin_lat*Math.PI/180));lng.splice(0,lng.length,n.lon-dx,n.lon+dx);lat.splice(0,lat.length,n.lat-dy,n.lat+dy);}
+    }
     return [Math.max(-180,Math.min(...lng)-.0001),Math.max(-85,Math.min(...lat)-.0001),Math.min(180,Math.max(...lng)+.0001),Math.min(85,Math.max(...lat)+.0001)];
   }
   el('envExplorer').onclick=()=>{explorerWindow=window.open('/environment-explorer','afp-environment-explorer');if(!explorerWindow)el('envAvailability').textContent='Explorerを開けません。ポップアップを許可してください。';};
@@ -247,15 +249,16 @@
     for(const [cls,path] of Object.entries(paths))add('path',{d:path,fill:classColors[cls],'fill-opacity':.69,stroke:'none'});
   }
   function renderClassificationDetail(link,svg,detail){
-    let box=detail.nextElementSibling;if(!box?.classList.contains('classification-details')){box=document.createElement('div');box.className='classification-details small';detail.after(box);}
+    let box=detail.nextElementSibling;if(!box?.classList.contains('classification-details')){box=document.createElement('details');box.className='classification-details small';detail.after(box);}
     box.replaceChildren();svg.onclick=null;const rows=link.obstacle_segments||[],summary=link.obstacle_summary;if(!summary||!rows.length){box.hidden=true;return;}box.hidden=false;
+    const heading=document.createElement('summary');heading.textContent='障害物分類・詳細な根拠';box.append(heading);
     const h=document.createElement('p');h.textContent='色は計算に採用した分類（推定）です。断面をクリックすると、その区間の根拠を表示します。';box.append(h);
     const losses=summary.soft_groups_db||{unknown_obstacle:summary.soft_db};
     const table=document.createElement('table'),head=document.createElement('tr');for(const v of ['分類','電波経路の通過長','群全体の損失']){const th=document.createElement('th');th.textContent=v;head.append(th);}table.append(head);
     for(const cls of ['building','vegetation','greenhouse','unknown_obstacle']){const line=document.createElement('tr');const width=rows.filter(r=>r.class===cls).reduce((s,r)=>s+(r.occupied_ray_m||0),0);const hard=cls==='building'||cls==='unknown_obstacle'&&summary.unknown_policy==='unknown-as-hard';for(const v of [classNames[cls],`${width.toFixed(2)} m`,hard?'hard回折・端点仮定（全hard共通）':`${Number(losses[cls]||0).toFixed(2)} dB`]){const td=document.createElement('td');td.textContent=v;line.append(td);}table.append(line);}box.append(table);
     const note=document.createElement('p');note.textContent='建物等hardの回折増分 '+Number(summary.hard_increment_db||0).toFixed(2)+' dB / 端点仮定 '+Number(summary.terminal_building_db||0).toFixed(2)+' dB。群の損失は区間ごとの単純加算ではありません。';box.append(note);
     const selected=document.createElement('p');selected.style.whiteSpace='pre-wrap';selected.textContent='断面をクリックして区間を確認';box.append(selected);
-    svg.onclick=event=>{const p=svg.createSVGPoint();p.x=event.clientX;p.y=event.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());const s=(q.x-48)/(582-48)*link.distance_m;if(s<0||s>link.distance_m||q.y<13||q.y>181)return;let lo=0,hi=rows.length;while(lo<hi){const m=(lo+hi)>>1;if(rows[m].s1_m<=s)lo=m+1;else hi=m;}const r=rows[Math.min(lo,rows.length-1)];const evidence=(r.evidence||[]).map(e=>`${e.layer_id} / ${e.revision_sha256.slice(0,10)} / ${e.original_class} / ${e.acquisition_period}${e.feature_id?' / feature '+e.feature_id:''}\n${e.source}`).join('\n');selected.textContent=`${r.s0_m.toFixed(2)}–${r.s1_m.toFixed(2)} m：${classNames[r.class]||r.class}\n高さ ${r.height_m.toFixed(2)} m / 推定通過長 ${r.occupied_ray_m.toFixed(2)} m / ${r.treatment||summary.unknown_policy} / ${r.role}\n根拠：${r.evidence_level}${evidence?'\n'+evidence:'（DSMのみ）'}${r.conflict_flags?.length?'\n注意：'+r.conflict_flags.join(' / '):''}`;};
+    svg.onclick=event=>{box.open=true;const p=svg.createSVGPoint();p.x=event.clientX;p.y=event.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());const s=(q.x-48)/(582-48)*link.distance_m;if(s<0||s>link.distance_m||q.y<13||q.y>181)return;let lo=0,hi=rows.length;while(lo<hi){const m=(lo+hi)>>1;if(rows[m].s1_m<=s)lo=m+1;else hi=m;}const r=rows[Math.min(lo,rows.length-1)];const evidence=(r.evidence||[]).map(e=>`${e.layer_id} / ${e.revision_sha256.slice(0,10)} / ${e.original_class} / ${e.acquisition_period}${e.feature_id?' / feature '+e.feature_id:''}\n${e.source}`).join('\n');selected.textContent=`${r.s0_m.toFixed(2)}–${r.s1_m.toFixed(2)} m：${classNames[r.class]||r.class}\n高さ ${r.height_m.toFixed(2)} m / 推定通過長 ${r.occupied_ray_m.toFixed(2)} m / ${r.treatment||summary.unknown_policy} / ${r.role}\n根拠：${r.evidence_level}${evidence?'\n'+evidence:'（DSMのみ）'}${r.conflict_flags?.length?'\n注意：'+r.conflict_flags.join(' / '):''}`;};
   }
 
   function deltaEvidence(link){
@@ -290,11 +293,11 @@
   function renderDiffractionDetail(link,svg,detail){
     const existing=detail.nextElementSibling?.classList.contains('classification-details')?detail.nextElementSibling:detail;
     let box=existing.nextElementSibling;
-    if(!box?.classList.contains('diffraction-details')){box=document.createElement('div');box.className='diffraction-details small';existing.after(box);}
+    if(!box?.classList.contains('diffraction-details')){box=document.createElement('details');box.className='diffraction-details small';existing.after(box);}
     box.replaceChildren();
     const values=link.diffraction_comparison||[];const delta=deltaEvidence(link);
     if(!values.length&&!delta){box.hidden=true;return;}box.hidden=false;
-    const title=document.createElement('h4');title.textContent='回折エンジン — 同じ保存条件・同じ断面';box.append(title);
+    const title=document.createElement('summary');title.textContent='詳細：回折エンジン比較・計算根拠';box.append(title);
     const table=document.createElement('table');const row=(cells,head=false)=>{const tr=document.createElement('tr');for(const value of cells){const td=document.createElement(head?'th':'td');td.textContent=value;tr.append(td);}table.append(tr);};
     row(['回折方式','基礎回折','hard増分','総損失','RSSI','マージン'],true);
     const num=v=>Number.isFinite(v)?v.toFixed(2):'—';

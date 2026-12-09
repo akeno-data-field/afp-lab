@@ -37,10 +37,23 @@ def compare(raw, request, profiles, dem, source_kind='gsi_dem', progress=None, *
         raise ValueError('Invalid terrain source')
     if environment.configured(raw):
         return compare_environment(raw, request, profiles, dem, source_kind, progress, dataset_store)
+    validated = requests(raw, request, profiles)
+    if hasattr(progress, 'phase'):
+        total = sum(plan(raw, req)['cell_count'] for req in validated)
+        offset = 0
+        reports = []
+        for req in validated:
+            def update(done, count):
+                progress(offset+done, total)
+            update.phase = progress.phase  # opt into per-cell checks
+            reports.append(compute(raw, req, dem, source_kind, update))
+            offset += reports[-1]['plan']['cell_count']
+        return dict(schema='afp-radio-comparison-v1',
+                    interpretation='Deterministic link-budget predictions, not measured delivery probabilities.', results=reports)
     return dict(schema='afp-radio-comparison-v1',
                 interpretation='Deterministic link-budget predictions, not measured delivery probabilities.',
                 results=[compute(raw, req, dem, source_kind, progress)
-                         for req in requests(raw, request, profiles)])
+                         for req in validated])
 
 
 def compare_environment(raw, request, profiles, dem, source_kind, progress, store):
@@ -89,7 +102,7 @@ def _compare_resolved(raw, validated, plans, dem, source_kind, progress):
             if sum(m['profile_evaluations'] for m in metrics) > environment.MAX_RADIO_EVALUATIONS:
                 raise ValueError('computation_limit: radio comparison exceeds 12 million evaluations')
             done += 1
-            if progress and (done % 250 == 0 or done == plans[0]['cell_count']):
+            if progress and (hasattr(progress,'phase') or done % 250 == 0 or done == plans[0]['cell_count']):
                 progress(done, plans[0]['cell_count'])
     for report, req, work in zip(results, validated, metrics):
         report['tiles'] = dict(getattr(dem, 'provenance', {}))

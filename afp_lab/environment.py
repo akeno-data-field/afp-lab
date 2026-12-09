@@ -225,10 +225,11 @@ class EnvironmentContext:
     """Resolved, run-local providers with a bounded, reusable geometry cache."""
 
     def __init__(self, config, ground_provider, raster=None, *, geometry_limit=4_000_000,
-                 evaluation_limit=12_000_000):
+                 evaluation_limit=12_000_000, owns_raster=True):
         self.config = normalize_environment(config)
         self.ground_provider = ground_provider
         self.raster = raster
+        self._owns_raster = owns_raster
         self.classification_store = None
         self._classifier = None
         self.classification_work = 0
@@ -326,7 +327,7 @@ class EnvironmentContext:
         if self._classifier is not None:
             self._classifier.close()
             self._classifier = None
-        if self.raster is not None and hasattr(self.raster, 'close'):
+        if self._owns_raster and self.raster is not None and hasattr(self.raster, 'close'):
             self.raster.close()
         self._geometry_cache.clear()
         self._cached_sample_count = 0
@@ -338,13 +339,15 @@ class EnvironmentContext:
         self.close()
 
 
-def resolve_environment(config, default_dem, dataset_store=None):
+def resolve_environment(config, default_dem, dataset_store=None, *, shared_raster=None):
     """Resolve execution resources; registered data never falls back to GSI."""
     if isinstance(config, EnvironmentContext):
         return config
     normalized = normalize_environment(config)
     if isinstance(default_dem, EnvironmentContext) and default_dem.config == normalized:
         return default_dem
+    if shared_raster is not None and normalized['ground']['kind'] != 'registered_dem':
+        raise EnvironmentError('invalid_environment', 'Only registered rasters may be shared')
     if normalized['ground']['kind'] == 'gsi_dem':
         if default_dem is None or not callable(getattr(default_dem, 'sample', None)):
             raise EnvironmentError('dataset_unavailable', 'A ground provider is required')
@@ -357,12 +360,19 @@ def resolve_environment(config, default_dem, dataset_store=None):
     from .raster_surface import RasterEnvironment
     ground = normalized['ground']
     try:
-        raster = RasterEnvironment(dataset_store, ground['dataset_id'], ground['revision_sha256'])
+        if shared_raster is None:
+            raster = RasterEnvironment(dataset_store, ground['dataset_id'], ground['revision_sha256'])
+        else:
+            from pathlib import Path
+            expected = Path(dataset_store).resolve() / ground['dataset_id'] / ground['revision_sha256']
+            if not isinstance(shared_raster, RasterEnvironment) or shared_raster.directory != expected:
+                raise EnvironmentError('invalid_environment', 'Shared raster belongs to a different revision')
+            raster = shared_raster
     except (ValueError, OSError, RuntimeError) as exc:
         converted = environmental_error(exc)
         if converted is not None:
             raise converted from exc
         raise
-    ctx = EnvironmentContext(normalized, raster, raster)
+    ctx = EnvironmentContext(normalized, raster, raster, owns_raster=shared_raster is None)
     ctx.classification_store = dataset_store
     return ctx

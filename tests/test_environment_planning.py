@@ -279,6 +279,80 @@ class TestEnvironmentPlanning(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Frozen Field environment'):
             radio_handle(self.server(), '/api/radio-comparison/profile', altered)
 
+    def test_model_comparison_shares_only_raw_raster_work(self):
+        from afp_lab import environment_api, planning_environment, raster_surface
+        from afp_lab.environment import OBSTACLE_MODEL
+        # Some strict DSM links are ambiguous; obstacle-aware links must retain
+        # their own semantics, sample budgets and report provenance.
+        values = self.values.copy()
+        values[100:120, 100:120] += 10
+        config = self.change_surface(values)
+        models = [TERRAIN_MODEL, SURFACE_MODEL, P2108_MODEL, OBSTACLE_MODEL]
+        req = dict(config=field_document(config), target='coverage', coverage=self.options,
+                   profiles=self.profiles, models=models)
+        route = '/api/environment/compare'
+        expected = {m: environment_api.handle(self.server(), route, dict(req, models=[m]))
+                    ['report']['results'][0] for m in models}
+        for order in (models, list(reversed(models))):
+            contexts = []
+            original = planning_environment.get_environment
+            def capture(*args, **kwargs):
+                context = original(*args, **kwargs)
+                contexts.append(context)
+                return context
+            with patch.object(planning_environment, 'get_environment', side_effect=capture), \
+                 patch.object(raster_surface, 'load_manifest', wraps=raster_surface.load_manifest) as load:
+                actual = environment_api.handle(self.server(), route, dict(req, models=order))
+            self.assertEqual(load.call_count, 1)
+            self.assertEqual(len(contexts), 3)  # Missing P.2108 clutter fails preflight.
+            self.assertEqual(len({id(c) for c in contexts}), 3)
+            self.assertTrue(all(c.raster is contexts[0].raster for c in contexts))
+            self.assertGreater(contexts[0].raster.comparison_sample_hits, 0)
+            self.assertFalse(contexts[0].raster._readers)
+            self.assertIsNone(contexts[0].raster._comparison_samples)
+            self.assertEqual({e['model_id']: e for e in actual['report']['results']}, expected)
+
+    def test_comparison_sample_cache_keys_and_bounds(self):
+        from afp_lab import raster_surface
+        raster = self.context().raster
+        raster.enable_comparison_cache()
+        points = [(self.lat0, self.lon0), (self.lat0 + .00001, self.lon0)]
+        other = [(self.lat0 + .00002, self.lon0), points[1]]
+        with patch.object(raster_surface, 'COMPARISON_SAMPLE_POINTS', 6), \
+             patch.object(raster_surface, 'COMPARISON_SAMPLE_ENTRIES', 2), \
+             patch.object(raster, '_sample_uncached', wraps=raster._sample_uncached) as sample:
+            first = raster._sample_many('ground', points)
+            first[0] = -999.  # Result mutation must not change the cache.
+            self.assertEqual(raster._sample_many('ground', points), [100.,100.])
+            raster._sample_many('ground', points, touches=True)
+            raster._sample_many('ground', other)
+            raster._sample_many('ground', other)
+            raster._sample_many('ground', points, towards=other)
+            self.assertEqual(sample.call_count, 5)
+            self.assertEqual(raster.comparison_sample_hits, 1)
+            self.assertEqual(len(raster._comparison_samples), 2)
+            self.assertEqual(raster._comparison_sample_points, 4)
+        raster.close()
+        self.assertIsNone(raster._comparison_samples)
+
+    def test_comparison_raster_released_on_unexpected_interrupt(self):
+        from afp_lab import environment_api, planning_environment, radio_coverage
+        req = dict(config=field_document(self.config), target='coverage', coverage=self.options,
+                   profiles=self.profiles, models=[TERRAIN_MODEL,SURFACE_MODEL])
+        contexts = []
+        original = planning_environment.get_environment
+        def capture(*args, **kwargs):
+            context = original(*args, **kwargs)
+            contexts.append(context)
+            return context
+        with patch.object(planning_environment, 'get_environment', side_effect=capture), \
+             patch.object(radio_coverage, 'compare', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                environment_api.handle(self.server(), '/api/environment/compare', req)
+        self.assertEqual(len(contexts), 1)
+        self.assertIsNone(contexts[0].raster._comparison_samples)
+        self.assertFalse(contexts[0].raster._readers)
+
     def test_http_registry_capabilities_and_model_comparison(self):
         from afp_lab.planner import PlannerServer
         with PlannerServer(('127.0.0.1', 0), self.root / 'cache', self.root / 'http-out',

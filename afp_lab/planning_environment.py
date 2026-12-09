@@ -38,7 +38,7 @@ def plan_conditions(config, profiles):
     return dict(model=prop['model_id'], environment=env, propagation=prop)
 
 
-def resolve(config, dem, store=None):
+def resolve(config, dem, store=None, *, shared_raster=None):
     if not configured(config):
         return dem
     from .environment import resolve_environment, normalize_environment
@@ -47,7 +47,8 @@ def resolve(config, dem, store=None):
         if dem.config != normalize_environment(config.get('environment')):
             raise ValueError('Environment context belongs to a different Field')
         return dem
-    return resolve_environment(config.get('environment'), dem, DEFAULT_STORE if store is None else store)
+    return resolve_environment(config.get('environment'), dem, DEFAULT_STORE if store is None else store,
+                               shared_raster=shared_raster)
 
 
 @contextmanager
@@ -65,12 +66,12 @@ def resolved(config, dem, store=None):
             close(resource)
 
 
-def get_environment(config, cache, offline=False, *, dem_factory=None, store=None):
+def get_environment(config, cache, offline=False, *, dem_factory=None, store=None, shared_raster=None):
     ground = config.get('environment', {}).get('ground', {})
     dem = None
     if ground.get('kind', 'gsi_dem') == 'gsi_dem':
         dem = dem_factory() if dem_factory else create_dem(provider_ids(config)[1], cache, offline)
-    return resolve(config, dem, store)
+    return resolve(config, dem, store, shared_raster=shared_raster)
 
 
 def close(dem):

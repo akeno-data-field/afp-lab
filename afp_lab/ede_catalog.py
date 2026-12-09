@@ -28,6 +28,16 @@ def validate_profile(value):
         raise ValueError('Invalid source ID')
     for key in ('label', 'source', 'license', 'license_url', 'vertical_reference', 'alignment_evidence'):
         if not isinstance(d.get(key), str) or not d[key].strip(): raise ValueError('Missing profile '+key)
+    review=d.get('review_metadata')
+    if review is not None:
+        if (not isinstance(review,dict) or set(review)!={'mode','unit','evidence','reference_url'}
+                or review['mode']!='relative' or review['unit']!='m'
+                or not isinstance(review['evidence'],str) or not 1<=len(review['evidence'].strip())<=1500
+                or not isinstance(review['reference_url'],str)):
+            raise ValueError('Invalid source relative review metadata')
+        evidence_url=urllib.parse.urlsplit(review['reference_url'])
+        if evidence_url.scheme!='https' or not evidence_url.hostname or evidence_url.username or evidence_url.password:
+            raise ValueError('Review evidence requires a public HTTPS reference')
     lp=urllib.parse.urlsplit(d['license_url'])
     if lp.scheme!='https' or not lp.hostname or lp.username or lp.password:raise ValueError('License link must be a public HTTPS URL')
     hosts = d.get('hosts', [])

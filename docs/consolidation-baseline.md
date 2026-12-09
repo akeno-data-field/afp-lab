@@ -1,4 +1,4 @@
-# Consolidation 01 — Baseline & Performance Analysis
+# Consolidation — Baseline, performance and integration evidence
 
 2026-12-09. Scope: preserve the current local diffraction/obstacle implementation, correct the two built-in Source Profiles, and capture a reproducible benchmark before performance work. No propagation logic, stored measurements, registered datasets, saved reports, or user Source Profiles are changed by the installer.
 
@@ -32,12 +32,71 @@ Results are in `experiments/consolidation/<UTC timestamp>/` (never overwrite exi
 
 After later optimization, replay using `--report <baseline-directory>/comparison.json` and compare the unprofiled elapsed times under equivalent conditions; the stored reference remains unchanged. The benchmark should not be treated as evidence of equal results if any important model is unavailable or if source/dataset/classification settings differ. A full P.2108 case still needs a separately saved comparison with configured terminal environments.
 
-## Next steps (not implemented in phase 01)
+## Consolidation 02/03
 
-1. Optimize area-based candidate selection and coordinate transformations, preserving native resolution, overlap priority, masks, and boundary semantics. Reuse verified dataset context and compatible geometry across model/radio evaluations; profile before choosing implementation and maintain bounded memory.
-2. Progress reporting/cancellation: fixed input snapshot, phase/model/grid progress, elapsed time and safe termination; no partial result presented as complete.
-3. UI simplification: terrain/GSI by default; then P.2108; then DSM. Preserve all four models, research diagnostics, explicit extra-loss overrides, saved conditions. Set new extra loss to 0 dB; never silently re-interpret saved nonzero losses. Auto-origin for first node of new fields; warn on out-of-region existing fields. Reduce EDE form inputs only where provider evidence supports it, fold file lists and metadata.
-4. Regression and clean setup tests with Akeno, Tatsuno and a configured P.2108 comparison, then README/quick-start/community introduction. The standard diffraction default remains a decision after numerical regression (do not change during baseline).
+User-local measurements, 2026-12-09, same saved cases and data revisions:
+
+| Stage | Akeno, 500 m / 100 m | Tatsuno, 500 m / 50 m |
+|---|---:|---:|
+| Baseline | 176.429 s | 47.487 s |
+| 02a | 36.324 s | not measured |
+| 02b | 17.824 s | 26.999 s |
+| 02c | 14.579 s | 26.654 s |
+
+All replay projections matched. P.2108 was unavailable in these two cases;
+these tests do not prove that four completed model results match. Timing is
+not a general speed guarantee. 02a caches projections and raster metadata;
+02b excludes disjoint candidates conservatively; 02c shares raw raster work
+within a comparison while preserving independent per-model evaluation limits.
+
+02d adds a local progress panel for coverage, multi-radio coverage, network
+link evaluation and model comparisons. Cancellation is cooperative at work
+boundaries, not a forced interrupt of file I/O. The final save phase cannot be
+cancelled. Legacy callers without a calculation ID retain synchronous behavior.
+
+03 new Field defaults: GSI DEM, terrain model, explicit Delta-Bullington
+land diffraction, zero additional loss. The first node sets the origin; existing
+nonempty fields are not moved automatically. Old saved fields retain their
+model and diffraction semantics. New GUI environment-aware evaluation snapshots
+materialize an omission of an unspecified nonzero profile extra loss; an explicit
+retain decision requires its original settings and rationale. Raw historical
+reports and CLI example profiles remain unchanged. The terrain/P.2108/DSM
+options are ordered by workflow. Detailed settings remain accessible. Standard
+paired downloads start strict review automatically but require explicit user
+registration. See environment-explorer.md for the scope of source evidence.
+
+The operator reported successful application of 02d/03 on Windows (400 tests,
+3 skips, no failures) and improved UI usability. This is not a claim that every
+manual UI path was independently checked.
+
+## Integration gate (04)
+
+`tests/test_consolidation_release.py` checks the public examples, the corrected
+provider profiles, and equivalence of separate versus combined/reversed four-model
+runs for synthetic registered terrain, including coverage and network evaluation.
+The test-double adapter checks orchestration only; the native test separately
+requires a loadable NTIA implementation. Run it with:
+
+```sh
+python -c "from afp_lab.clutter_p2108 import ensure_available; print(ensure_available())"
+python -m unittest tests.test_consolidation_release -v
+```
+
+A native test skip is not a pass of that gate. On 2026-12-09 the operator's
+Windows availability check and all five release tests passed, including the
+native synthetic four-model integration test; see [validation](validation.md).
+To finish the separate real-data gate,
+select a registered dataset, explicitly set P.2108 for the transmitting station
+and evaluation receiver (or each used network station), and save a new coverage
+comparison with four complete columns. Use one supported radio profile initially.
+Then run `python tools/consolidation_baseline.py --report PATH --require-all-models`
+(replace PATH with that comparison file). The option rejects an incomplete
+reference or replay, even when the numerical projection is otherwise equal.
+The previous two timings remain valid three-completed-model baselines; do not
+replace them with the new four-model workload.
+
+See [validation](validation.md) for the current regression evidence and
+[publishing](publishing.md) for the remaining release gates.
 
 ## Privacy
 

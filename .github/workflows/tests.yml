@@ -35,6 +35,6 @@ jobs:
           node-version: '22'
       - run: python -m pip install -r requirements-environment.txt
       - name: Verify native and raster dependencies
-        run: python -c "from afp_lab.clutter_p2108 import ensure_available; from afp_lab.raster_surface import capabilities; ensure_available(); assert capabilities(probe=True)['rasterio_available']"
+        run: python -c "import shapely, pyproj, pmtiles, mapbox_vector_tile; from afp_lab.clutter_p2108 import ensure_available; from afp_lab.raster_surface import capabilities; ensure_available(); assert capabilities(probe=True)['rasterio_available']"
       - run: python -m unittest -v
       - run: python -m afp_lab.lab --out experiments/ci-environment

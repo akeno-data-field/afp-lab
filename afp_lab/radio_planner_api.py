@@ -17,7 +17,12 @@ MAX_COMPARISON_SAMPLES = 12_000_000
 
 def default_profiles():
     path = CONFIG_ROOT / 'radio_profiles' / 'initial-comparison.json'
-    return [validate_profile(p) for p in json.loads(path.read_text(encoding='utf-8'))]
+    # GUI defaults: keep the historical explicit CLI/example profile file intact.
+    profiles = json.loads(path.read_text(encoding='utf-8'))
+    for p in profiles:
+        p['settings']['extra_loss_db'] = 0
+        p['source'] += ' GUI standard assumes zero additional loss; not a calibration.'
+    return [validate_profile(p) for p in profiles]
 
 
 def frozen_config(req):
@@ -86,7 +91,7 @@ def _restore_point_resolved(req, raw, dem, source_kind):
     return dict(link=v, source_kind=source_kind, radio_profile=p['radio_profile'])
 
 
-def handle(server, route, req):
+def handle(server, route, req, *, progress=None):
     if route == '/api/radio-comparison/profile':
         raw = frozen_config(req)
         dem = environment.get_environment(raw, getattr(server, 'cache', None), True,
@@ -107,8 +112,10 @@ def handle(server, route, req):
     dem = environment.get_environment(raw, getattr(server, 'cache', None), getattr(server, 'offline', False),
         dem_factory=server.dem_factory, store=getattr(server, 'environment_store', environment.DEFAULT_STORE))
     try:
+        if progress:progress.phase('coverage')
         report = compare(raw, options, profiles, dem, server.source_kind,
-                         lambda done, total: print(f'Radio coverage: {done}/{total} cells', flush=True))
+                         progress or (lambda done, total: print(f'Radio coverage: {done}/{total} cells', flush=True)))
+        if progress:progress.finish()
     finally:
         environment.close(dem)
     name = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + secrets.token_hex(4)

@@ -69,6 +69,42 @@ def role_for(parts, explicit):
 class Cancelled(RuntimeError):pass
 
 
+def review_metadata(entries):
+    """A profile suggestion applies only to a homogeneous, paired download set.
+
+    Manual files, mixed profiles and unmatched asset IDs must be reviewed by
+    the manual workflow. The final register consent is still required.
+    """
+    if not entries or any(not e.get('profile') or not e.get('asset') for e in entries):
+        return None
+    profile=entries[0]['profile']
+    if any(e['profile']!=profile for e in entries):return None
+    data=catalog.validate_profile(profile)['data'];hint=data.get('review_metadata')
+    if not hint:return None
+    roles={r:set() for r in ('ground','surface')}
+    for entry in entries:
+        asset=entry['asset'];role=asset.get('role');ident=asset.get('asset_id')
+        if role not in roles or not isinstance(ident,str) or ident in roles[role]:return None
+        roles[role].add(ident)
+    if not roles['ground'] or roles['ground']!=roles['surface']:return None
+    return dict(dataset_id=data['source_id'],label=data['label'],unit=hint['unit'],
+                vertical_reference=data['vertical_reference'],alignment_mode='profile_relative',
+                alignment_evidence='[Paired download only; absolute reference unverified] '+hint['evidence']+' '+hint['reference_url'],
+                source=data['source'],license=data['license']+' / '+data['license_url'])
+
+
+def with_builtin_review(profile, builtin):
+    # Local profiles from the trials may shadow the updated bundled ones.
+    # Inherit the suggestion only when data identity/decoding/terms match.
+    if not builtin or 'review_metadata' in profile['data']:return profile
+    ignore={'hosts','alignment_evidence','review_metadata'}
+    comparable=lambda p:{k:v for k,v in p['data'].items() if k not in ignore}
+    if comparable(profile)==comparable(builtin) and builtin['data'].get('review_metadata'):
+        profile=copy.deepcopy(profile)
+        profile['data']['review_metadata']=copy.deepcopy(builtin['data']['review_metadata'])
+    return profile
+
+
 class Explorer:
     def __init__(self, store, *, fetcher=catalog.fetch, offline=False):
         self.store=Path(store).resolve();self.root=self.store/'_explorer';self.root.mkdir(parents=True,exist_ok=True)
@@ -87,7 +123,7 @@ class Explorer:
         for path in sorted(builtins.glob('*.json')):
             p=catalog.validate_profile(read(path));out[p['data']['source_id']]=p
         for path in sorted((self.root/'sources').glob('*.json')):
-            p=catalog.validate_profile(read(path));out[p['data']['source_id']]=p
+            p=catalog.validate_profile(read(path));sid=p['data']['source_id'];out[sid]=with_builtin_review(p,out.get(sid))
         return list(out.values())
     def save_profile(self,p):
         p=catalog.validate_profile(p);sid=p['data']['source_id'];path=self.root/'sources'/(sid+'.json')
@@ -144,7 +180,7 @@ class Explorer:
         p=catalog.validate_profile(plan['profile'])['data'];assets=plan['catalog']['assets']
         if not assets:raise ValueError('No assets identified; inspect catalog warnings')
         import io
-        inputs=[];downloaded=0;reused=0
+        inputs=[];receipts=[];downloaded=0;reused=0
         for i,a in enumerate(assets):
             check();progress('download',i/len(assets),a['role']+' '+a['asset_id'])
             cachekey=digest({'profile':plan['profile'],'role':a['role'],'id':a['asset_id'],'url':a['url']})
@@ -160,8 +196,8 @@ class Explorer:
                 name=re.sub('[^A-Za-z0-9_-]','_',a['asset_id'])+suffix
                 entry=self.blob(io.BytesIO(raw),len(raw),name)
                 entry.update(asset=a,profile=plan['profile'],received_at=now());atom(receipt_path,entry);downloaded+=1
-            key=self.new('inputs',entry);inputs.append({'input_id':key,'role':a['role']})
-        return {'inputs':inputs,'downloaded':downloaded,'reused':reused,'profile':plan['profile']}
+            key=self.new('inputs',entry);inputs.append({'input_id':key,'role':a['role']});receipts.append(entry)
+        return {'inputs':inputs,'downloaded':downloaded,'reused':reused,'profile':plan['profile'],'review_metadata':review_metadata(receipts)}
     def extract(self,path,directory,parts,depth,budget,check):
         if depth>3:raise ValueError('Nested ZIP depth exceeds 3')
         with zipfile.ZipFile(path) as z:
@@ -186,6 +222,10 @@ class Explorer:
         inputs=args.get('inputs')
         if not isinstance(inputs,list) or not 1<=len(inputs)<=catalog.MAX_ASSETS:raise ValueError('Select input assets')
         meta=args.get('metadata',{});p=policy(args.get('quality_policy'));key=uuid.uuid4().hex
+        if meta.get('alignment_mode')=='profile_relative':
+            suggested=review_metadata([self.get('inputs',selection['input_id']) for selection in inputs])
+            if not suggested or any(meta.get(k)!=v for k,v in suggested.items() if k not in ('dataset_id','label')):
+                raise ValueError('Source review metadata does not match the paired download inputs; use manual vertical review')
         stage=self.root/'staging'/key;stage.mkdir(parents=True);ground=[];surface=[];origins=[];budget={'files':0,'bytes':0}
         try:
             for i,selection in enumerate(inputs):
@@ -214,8 +254,8 @@ class Explorer:
             draft=inspect_dataset(ground,surface,dataset_id=meta.get('dataset_id','regional-environment'),label=meta.get('label'),
                     ground_unit=meta.get('unit') or None,surface_unit=meta.get('unit') or None,vertical_reference=meta.get('vertical_reference') or None,
                     alignment_evidence=meta.get('alignment_evidence') or None,source=meta.get('source') or None,license=meta.get('license') or None)
-            if meta.get('alignment_mode')=='relative':draft['alignment_status']='paired_relative_verified'
-            if meta.get('alignment_mode') not in ('relative','documented'):draft['alignment_status']='unverified'
+            if meta.get('alignment_mode') in ('relative','profile_relative'):draft['alignment_status']='paired_relative_verified'
+            if meta.get('alignment_mode') not in ('relative','profile_relative','documented'):draft['alignment_status']='unverified'
             from .surface_import import _validate_draft
             ready=True;issue=None
             try:_validate_draft(draft)

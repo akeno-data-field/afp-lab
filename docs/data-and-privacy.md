@@ -2,16 +2,18 @@
 
 ## Data sources and rights
 
-The repository's original code and original documentation are offered under MIT. It does not distribute M5Stack/Ebyte/Meshtastic firmware, third-party maps or real elevation tiles. External names identify relevant technologies and sources; no affiliation is implied. The original scripts use Python standard-library modules and browser APIs.
+The repository's original code and original documentation are offered under MIT. It does not distribute M5Stack/Ebyte/Meshtastic firmware, third-party maps or real elevation tiles. External names identify relevant technologies and sources; no affiliation is implied. The basic tools use Python standard-library modules and browser APIs. Optional native and geospatial packages retain their own licenses.
 
-GSI (Geospatial Information Authority of Japan / 国土地理院) is the current map/DEM provider. The planner requests std, pale, relief and seamlessphoto backgrounds; `dem_gsi.py` reads DEM5A/5B/5C PNG at z15 and DEM10B (`dem_png`) at z14. The DEM reader follows the signed RGB elevation format with NoData handling. The link approximation is informed by ITU-R P.526 (dominant knife edge); it is not a complete implementation of the recommendation.
+GSI (Geospatial Information Authority of Japan / 国土地理院) is the current map/DEM provider. The planner requests std, pale, relief and seamlessphoto backgrounds; `dem_gsi.py` reads DEM5A/5B/5C PNG at z15 and DEM10B (`dem_png`) at z14. The DEM reader follows the signed RGB elevation format with NoData handling. The link approximation uses a legacy knife edge or the explicitly versioned P.526-16 Delta-Bullington land implementation. This is not certification of the recommendation.
 
 - GSI tile list and layer-specific conditions: https://maps.gsi.go.jp/development/ichiran.html
 - GSI elevation tile encoding: https://cyberjapandata.gsi.go.jp/development/demtile.html
 - GSI content terms: https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
 - ITU-R P.526: https://www.itu.int/rec/R-REC-P.526/en
 
-When publishing GSI-derived maps or results, identify the source and that the data was processed (e.g. 「国土地理院 標高タイルを加工して作成」), check layer-specific attribution, third-party terms, and applicable Survey Act procedures. MIT does not cover downloaded data or relieve these obligations. The bundled screenshot uses generated synthetic tiles/terrain, not GSI data. Sample Akeno coordinates are illustrative candidate points, not site agreements or actual installation positions. The frozen scenarios 07/08 are synthetic tests.
+When publishing GSI-derived maps or results, identify the source and that the data was processed (e.g. 「国土地理院 標高タイルを加工して作成」), check layer-specific attribution, third-party terms, and applicable Survey Act procedures. MIT does not cover downloaded data or relieve these obligations. The synthetic coverage illustration uses generated tiles/terrain. The README map screenshots use GSI background maps and processed GSI elevation tiles; the Tatsuno DSM profile uses processed Hyogo Prefecture / GSJ elevation tiles. The field-survey screenshot contains selected real observations, not bundled raw survey tracks. Each illustration retains its attribution and interpretation. Sample Akeno and Tatsuno coordinates are illustrative candidate points, not site agreements or actual installation positions. The frozen scenarios 07/08 are synthetic tests.
+
+For optional environment and classification sources, see the built-in [Source Profiles](../afp_lab/environment_sources/) and [Explorer guide](environment-explorer.md). DEM/DSM and classification layers retain their source and license evidence. They are not redistributed under the repository MIT license. Confirm terms for each data source before downloading or publishing derived results.
 
 ## Local data and external connections
 

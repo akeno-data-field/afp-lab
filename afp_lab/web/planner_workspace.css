@@ -1451,3 +1451,9 @@ body.pw-previewing #plannerWorkspace .pw-map-region .mapwrap {
 .environment-compare th,.environment-compare td{text-align:left;vertical-align:top;white-space:pre-line;line-height:1.7;padding:9px;border:1px solid var(--line)}
 .environment-compare th{background:#edf4ef}
 .environment-compare td button{display:block;margin:4px 0;width:100%;font-size:11px}
+
+/* Calculation control lives outside disabled editor fieldsets and tool dialogs. */
+#calculationProgress{position:fixed;right:16px;bottom:16px;width:min(380px,calc(100vw - 32px));box-sizing:border-box;z-index:10000;background:white;color:#243549;border:1px solid #879bb0;border-radius:10px;box-shadow:0 4px 20px #0003;padding:14px;}
+#calculationProgress[hidden]{display:none;}
+#calculationProgress p{margin:6px 0;overflow-wrap:anywhere;}
+#calculationProgress progress{width:100%;}

@@ -2,6 +2,7 @@
 import copy
 import json
 import secrets
+from contextlib import ExitStack
 from datetime import datetime, timezone
 
 from .environment import MODELS, TERRAIN_MODEL, SURFACE_MODEL, P2108_MODEL, OBSTACLE_MODEL
@@ -51,7 +52,7 @@ def summary(model_id, report, target):
     return dict(model_id=model_id, **report['summary'])
 
 
-def handle(server, route, req):
+def handle(server, route, req, *, progress=None):
     if route not in ENVIRONMENT_ROUTES:
         raise ValueError('Unknown environment route')
     config = check_field(req['config'])
@@ -75,51 +76,72 @@ def handle(server, route, req):
     config['geography'].pop('dem_provider', None)
     results, summaries = [], []
     preflight_only = req.get('preflight_only') is True
-    for model_id in models:
-        candidate = copy.deepcopy(config)
-        candidate['propagation']['model_id'] = model_id
-        if model_id != OBSTACLE_MODEL:
-            candidate['propagation'].pop('obstacle_profile', None)
-        dem = None
-        try:
-            # Every model gets a separate context and complete profile set.
-            # A missing context or unsupported frequency remains a visible column.
-            if target == 'coverage':
-                from .coverage import plan
-                from .radio_coverage import requests, compare
-                options = req['coverage']
-                plans = [plan(candidate, r) for r in requests(candidate, options, profiles)]
-                if sum(p['profile_sample_count'] for p in plans) > environment.MAX_RADIO_EVALUATIONS:
-                    raise ValueError('computation_limit: comparison exceeds 12 million profile samples')
-                for p in plans:
-                    environment.preflight_plan(p, receiver=True)
-            else:
-                from .network_plan import prepare, evaluate
-                environment.preflight_plan(prepare(candidate, profiles))
-            dem = environment.get_environment(candidate, server.cache, server.offline,
-                dem_factory=server.dem_factory,
-                store=getattr(server, 'environment_store', environment.DEFAULT_STORE))
-            if model_id == OBSTACLE_MODEL and candidate['environment'].get('classification_layers'):
-                dem.classifier()
-            if preflight_only:
-                results.append(dict(model_id=model_id, state='ready'))
-                continue
-            report = (compare(candidate, options, profiles, dem, server.source_kind)
-                      if target == 'coverage' else evaluate(candidate, profiles, dem, server.source_kind))
-            entry = dict(model_id=model_id, state='complete', report=report)
-            if target == 'network':
-                from .network_planner_api import save_plan
-                saved = save_plan(server, candidate, report)
-                entry.update(run_id=saved['run_id'], plan_sha256=saved['plan_sha256'])
-            results.append(entry)
-            summaries.append(summary(model_id, report, target))
-        except (ValueError, OSError, RuntimeError) as exc:
-            results.append(dict(model_id=model_id, state='unavailable',
-                                reason=getattr(exc, 'code', None) or str(exc), message=str(exc)))
-        finally:
-            environment.close(dem)
+    owner = None
+    pending_saves = []
+    with ExitStack() as resources:
+        for index,model_id in enumerate(models,1):
+            if progress:progress.phase('preparing',model=model_id,index=index,count=len(models))
+            candidate = copy.deepcopy(config)
+            candidate['propagation']['model_id'] = model_id
+            if model_id != OBSTACLE_MODEL:
+                candidate['propagation'].pop('obstacle_profile', None)
+            dem = None
+            try:
+                # Each model keeps its own context, budgets and classifier.
+                # A missing context or unsupported frequency remains a visible column.
+                if target == 'coverage':
+                    from .coverage import plan
+                    from .radio_coverage import requests, compare
+                    options = req['coverage']
+                    plans = [plan(candidate, r) for r in requests(candidate, options, profiles)]
+                    if sum(p['profile_sample_count'] for p in plans) > environment.MAX_RADIO_EVALUATIONS:
+                        raise ValueError('computation_limit: comparison exceeds 12 million profile samples')
+                    for p in plans:
+                        environment.preflight_plan(p, receiver=True)
+                else:
+                    from .network_plan import prepare, evaluate
+                    environment.preflight_plan(prepare(candidate, profiles))
+                dem = environment.get_environment(candidate, server.cache, server.offline,
+                    dem_factory=server.dem_factory,
+                    store=getattr(server, 'environment_store', environment.DEFAULT_STORE),
+                    **({'shared_raster': owner.raster} if owner is not None else {}))
+                if (owner is None and not preflight_only and len(models) > 1
+                        and getattr(dem, 'raster', None) is not None):
+                    owner = dem
+                    resources.callback(environment.close, owner)
+                    owner.raster.enable_comparison_cache()
+                if model_id == OBSTACLE_MODEL and candidate['environment'].get('classification_layers'):
+                    dem.classifier()
+                if preflight_only:
+                    results.append(dict(model_id=model_id, state='ready'))
+                    continue
+                if progress:progress.phase('coverage' if target == 'coverage' else 'links')
+                report = (compare(candidate, options, profiles, dem, server.source_kind,
+                                  **({'progress':progress} if progress else {}))
+                          if target == 'coverage' else evaluate(candidate, profiles, dem, server.source_kind,
+                                  **({'progress':progress} if progress else {})))
+                entry = dict(model_id=model_id, state='complete', report=report)
+                if target == 'network':
+                    from .network_planner_api import save_plan
+                    if progress:pending_saves.append((entry,candidate,report))
+                    else:
+                        saved = save_plan(server, candidate, report)
+                        entry.update(run_id=saved['run_id'], plan_sha256=saved['plan_sha256'])
+                results.append(entry)
+                summaries.append(summary(model_id, report, target))
+            except (ValueError, OSError, RuntimeError) as exc:
+                results.append(dict(model_id=model_id, state='unavailable',
+                                    reason=getattr(exc, 'code', None) or str(exc), message=str(exc)))
+            finally:
+                if dem is not owner:
+                    environment.close(dem)
     if preflight_only:
         return dict(schema='afp-model-comparison-preflight-v1', results=results)
+    if progress:progress.finish()
+    for entry,candidate,individual in pending_saves:
+        from .network_planner_api import save_plan
+        saved=save_plan(server,candidate,individual)
+        entry.update(run_id=saved['run_id'],plan_sha256=saved['plan_sha256'])
     report = dict(schema='afp-model-comparison-v1', created_by=producer(), target=target,
                   request_snapshot=dict(field_document=encode_field_document(config),
                                         profiles=profiles, coverage=copy.deepcopy(req.get('coverage')),

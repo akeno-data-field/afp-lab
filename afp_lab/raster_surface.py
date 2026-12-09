@@ -24,6 +24,8 @@ PIXEL_EPS = 1e-8
 # Bound the exact-coordinate cache separately from the raster block cache.
 PROJECTION_CACHE_POINTS = 32768
 PROJECTION_CACHE_ENTRIES = 1024
+COMPARISON_SAMPLE_POINTS = 200_000
+COMPARISON_SAMPLE_ENTRIES = 1024
 
 
 class RasterError(ValueError):
@@ -231,6 +233,53 @@ def _sided_cell(value, towards):
     return math.floor(value)
 
 
+def _projected_bounds(points):
+    """Enclose the actual transformed batch, not an approximate WGS84 box."""
+    if not points:
+        return None
+    xmin = ymin = math.inf
+    xmax = ymax = -math.inf
+    for x, y in points:
+        if not math.isfinite(x) or not math.isfinite(y):
+            return None
+        if x < xmin: xmin = x
+        if x > xmax: xmax = x
+        if y < ymin: ymin = y
+        if y > ymax: ymax = y
+    return xmin, ymin, xmax, ymax
+
+
+def _outside_pixel_bounds(inverse, bounds, width, height):
+    """Conservative affine enclosure, also valid for rotated/sheared rasters.
+
+    Use the same arithmetic order as point lookup. The extrema of each
+    signed affine term occur at an endpoint of the native CRS rectangle.
+    Never prune on nonfinite bounds or within the native boundary tolerance.
+    """
+    if bounds is None:
+        return False
+    x0, y0, x1, y1 = bounds
+
+    def limits(a, b, c):
+        left, right = (x0, x1) if a >= 0 else (x1, x0)
+        low, high = (y0, y1) if b >= 0 else (y1, y0)
+        return a * left + b * low + c, a * right + b * high + c
+
+    xmin, xmax = limits(inverse.a, inverse.b, inverse.c)
+    ymin, ymax = limits(inverse.d, inverse.e, inverse.f)
+    return (all(math.isfinite(v) for v in (xmin, xmax, ymin, ymax))
+            and (xmax < -PIXEL_EPS or xmin > width + PIXEL_EPS
+                 or ymax < -PIXEL_EPS or ymin > height + PIXEL_EPS))
+
+
+def _pixel_points(inverse, projected):
+    points = [(inverse.a * x + inverse.b * y + inverse.c,
+               inverse.d * x + inverse.e * y + inverse.f) for x, y in projected]
+    if not all(math.isfinite(x) and math.isfinite(y) for x, y in points):
+        raise RasterError('geometry_resolution_failed', 'CRS transformation returned a nonfinite coordinate')
+    return points
+
+
 def _clip(x0, y0, x1, y1, width, height):
     lo, hi = 0.0, 1.0
     for origin, delta, upper in ((x0, x1 - x0, width), (y0, y1 - y0, height)):
@@ -308,10 +357,15 @@ class RasterEnvironment:
         self._grids = {}
         self._projections = OrderedDict()
         self._projection_points = 0
+        self._comparison_samples = None
+        self._comparison_sample_points = 0
+        self.comparison_sample_hits = 0
         self._rio = None
         self.block_reads = 0
         self.reader_opens = 0
         self.coordinate_transforms = 0
+        self.sample_batches_rejected = 0
+        self.sample_points_rejected = 0
 
     def snapshot(self):
         return deepcopy(self.provenance)
@@ -325,6 +379,8 @@ class RasterEnvironment:
         self._projection_points = 0
         self._cache.clear()
         self._cache_size = 0
+        self._comparison_samples = None
+        self._comparison_sample_points = 0
 
     def __enter__(self):
         return self
@@ -390,14 +446,32 @@ class RasterEnvironment:
     def _pixels(self, kind, index, positions):
         crs_key, crs, _, inverse = self._grid(kind, index)
         try:
-            points = [(inverse.a * x + inverse.b * y + inverse.c,
-                       inverse.d * x + inverse.e * y + inverse.f)
-                      for x, y in self._project(crs_key, crs, positions)]
+            projected = self._project(crs_key, crs, positions)
         except Exception as exc:
             raise RasterError('geometry_resolution_failed', 'Cannot transform the evaluation path to the raster CRS') from exc
-        if not all(math.isfinite(x) and math.isfinite(y) for x, y in points):
-            raise RasterError('geometry_resolution_failed', 'CRS transformation returned a nonfinite coordinate')
-        return points
+        return _pixel_points(inverse, projected)
+
+    def _candidate_pixels(self, kind, index, positions, batch):
+        """Prune a point batch using its exact native-CRS enclosure.
+
+        The caller resets the one-CRS scratch cache whenever the pending
+        positions change. Reference points for sided lookup participate in
+        the envelope as well, so nonfinite transformations cannot be hidden.
+        Path subdivision and cell traversal are deliberately unchanged.
+        """
+        crs_key, crs, _, inverse = self._grid(kind, index)
+        entry = self.manifest[f'{kind}_files'][index]
+        if batch.get('crs') != crs_key:
+            try:
+                projected = self._project(crs_key, crs, positions)
+                bounds = _projected_bounds(projected)
+            except Exception as exc:
+                raise RasterError('geometry_resolution_failed', 'Cannot transform the evaluation path to the raster CRS') from exc
+            batch.clear()
+            batch.update(crs=crs_key, projected=projected, bounds=bounds)
+        if _outside_pixel_bounds(inverse, batch['bounds'], entry['width'], entry['height']):
+            return None
+        return _pixel_points(inverse, batch['projected'])
 
     def _cell(self, kind, index, row, col):
         reader = self._reader(kind, index)
@@ -429,18 +503,63 @@ class RasterEnvironment:
         value = float(value)
         return value if math.isfinite(value) else None
 
+    def enable_comparison_cache(self):
+        """Retain exact raw sample batches for this immutable revision only."""
+        if self._comparison_samples is None:
+            self._comparison_samples = {}
+            self._comparison_sample_points = 0
+
     def _sample_many(self, kind, positions, *, touches=False, towards=None):
+        cache = self._comparison_samples
+        # Single-point terrain lookups are already inexpensive after 02a/b.
+        # Cache bounded multi-point batches, including sided references. Keep
+        # the first batches rather than evicting all of them on a second pass.
+        weight = len(positions) + (len(towards) if towards is not None else 0)
+        if cache is None or len(positions) < 2 or weight > COMPARISON_SAMPLE_POINTS:
+            return self._sample_uncached(kind, positions, touches=touches, towards=towards)
+        points = tuple(map(tuple, positions))
+        references = None if towards is None else tuple(map(tuple, towards))
+        key = (kind, touches, points, references)
+        if key in cache:
+            self.comparison_sample_hits += 1
+            return list(cache[key])
+        values = self._sample_uncached(kind, positions, touches=touches, towards=towards)
+        if (len(cache) < COMPARISON_SAMPLE_ENTRIES and
+                self._comparison_sample_points + weight <= COMPARISON_SAMPLE_POINTS and
+                all(math.isfinite(x) and math.isfinite(y) for x, y in points) and
+                (references is None or all(math.isfinite(x) and math.isfinite(y) for x, y in references))):
+            cache[key] = tuple(values)
+            self._comparison_sample_points += weight
+        return values
+
+    def _sample_uncached(self, kind, positions, *, touches=False, towards=None):
         values = [None] * len(positions)
         pending = set(range(len(positions)))
+        indices, transformed, batch = [], [], {}
         for index, entry in enumerate(self.manifest.get(f'{kind}_files', [])):
-            indices = sorted(pending)
-            if not indices:
+            if not pending:
                 break
-            transformed = [positions[i] for i in indices]
-            if towards is not None:
-                transformed += [towards[i] for i in indices]
-            pixels = self._pixels(kind, index, transformed)
+            # Pending only shrinks; retain the exact ordered batch until a
+            # tile actually resolves one or more points.
+            if len(indices) != len(pending):
+                indices = sorted(pending)
+                transformed = [positions[i] for i in indices]
+                if towards is not None:
+                    transformed += [towards[i] for i in indices]
+                batch.clear()
+            pixels = self._candidate_pixels(kind, index, transformed, batch)
+            if pixels is None:
+                self.sample_batches_rejected += 1
+                self.sample_points_rejected += len(indices)
+                continue
+            width, height = entry['width'], entry['height']
             for offset, (item, (x, y)) in enumerate(zip(indices, pixels)):
+                # Do not enumerate cells that cannot possibly be valid,
+                # including sided or corner-only contacts. Retain the same
+                # tolerance and file priority for all potential hits.
+                if x < -PIXEL_EPS or x > width + PIXEL_EPS or y < -PIXEL_EPS or y > height + PIXEL_EPS:
+                    self.sample_points_rejected += 1
+                    continue
                 if towards is not None:
                     ref_x, ref_y = pixels[len(indices) + offset]
                     columns, rows = (_sided_cell(x, ref_x),), (_sided_cell(y, ref_y),)

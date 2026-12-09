@@ -2,6 +2,7 @@
 Run only after apply.py in the AFP Lab checkout. No external services.
 """
 import json
+import importlib.util
 import math
 import tempfile
 import unittest
@@ -13,6 +14,10 @@ from afp_lab.surface_import import register_dataset
 from tests.test_surface_import import draft_for, write_raster
 
 
+HAS_CLASSIFICATION = all(importlib.util.find_spec(m) for m in ('shapely', 'rasterio', 'pyproj'))
+
+
+@unittest.skipUnless(HAS_CLASSIFICATION, 'Optional classification dependencies are not installed')
 class NativeClassificationTests(unittest.TestCase):
     def setUp(self):
         import numpy as np

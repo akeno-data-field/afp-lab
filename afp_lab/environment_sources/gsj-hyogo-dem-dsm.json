@@ -40,6 +40,12 @@
       "scale_m": 0.01,
       "offset_m": 0,
       "invalid_rgb": []
+    },
+    "review_metadata": {
+      "mode": "relative",
+      "unit": "m",
+      "evidence": "GSJ v2仕様：hyogodem/hyogodsm は兵庫県全域数値地形図（2010～2018年度）の1m DEM/DSMを原資料とし、2025年4月の標高改定に対応。取得した同一提供元・対応タイルに限る相対整合の研究用仮定。絶対鉛直基準の独立確認は未実施。品質検査結果を確認して登録する。",
+      "reference_url": "https://tiles.gsj.jp/tiles/elev2/index.html"
     }
   }
 }

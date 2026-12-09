@@ -38,6 +38,12 @@
         "url_property": "URL",
         "query_zoom": 14
       }
-    ]
+    ],
+    "review_metadata": {
+      "mode": "relative",
+      "unit": "m",
+      "evidence": "山梨県全域の3次元点群公開事業のDEM/DSM2索引から取得する対応図郭。同一取得セットの相対整合に限った研究用仮定。全図郭の同一測量時期・絶対鉛直基準は保証しない。品質検査結果と提供元の条件を確認して登録する。",
+      "reference_url": "https://www.pref.yamanashi.jp/biz-brand/r7tengun.html"
+    }
   }
 }

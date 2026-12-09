@@ -145,7 +145,7 @@ def _compute_resolved(raw, request, p, dem, source_kind, progress):
                         environment.account(metrics, v, a['id'], b['id'], p.get('radio_profile', {}).get('id'))
                     reachable+=v['reachable'];stable+=v['margin_db']>=p['stable_margin_db']
             done+=1
-            if progress and (done%250==0 or done==p['cell_count']):progress(done,p['cell_count'])
+            if progress and (hasattr(progress,'phase') or done%250==0 or done==p['cell_count']):progress(done,p['cell_count'])
         rows.append(cells)
     result=dict(schema='afp-coverage-v1',source_kind=source_kind,plan=p,cells=rows,
                 summary=dict(known=known,unknown=unknown,reachable=reachable,stable=stable),

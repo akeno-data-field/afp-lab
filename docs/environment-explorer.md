@@ -1,4 +1,4 @@
-# Environment Data Explorer (first integration)
+# Environment Data Explorer
 
 The Explorer is a local, same-origin extension to AFP Map Planner. It does not
 publish datasets or change measured observations. Network downloads require an
@@ -6,9 +6,7 @@ explicit plan and confirmation of the applicable data terms.
 
 ## Install and start
 
-Apply the Explorer patch on the `feature/environment-propagation` branch after
-commits `de9ebb0` and `521576f`. Retain the Windows raster-cleanup patch if
-already applied. Install optional dependencies with:
+Install optional dependencies in the current checkout with:
 
 ```
 python -m pip install -r requirements-environment.txt
@@ -18,10 +16,10 @@ python -m afp_lab.planner --open
 
 Open 地形・周辺環境 → 環境データを探す・取り込む. Allow the local popup if
 necessary. The Explorer uses its own map view, initialized with the Planner's
-node/coverage bounding box. The basemap uses GSI tiles; coordinates can also
+current coverage bounding box (or the node extent for network evaluation). The basemap uses GSI tiles; coordinates can also
 be entered directly if the map cannot load.
 
-## First trial: the downloaded Yamanashi ZIP
+## Import local DEM/DSM files (Yamanashi example)
 
 1. 手元のファイル・品質: select `DEM_DSM2_field_exp02-2.zip`, role 自動, then
    ファイルを追加. The ZIP contains DEM and DSM2 folders; the archive and its
@@ -45,18 +43,36 @@ be entered directly if the map cannot load.
    results until re-evaluated. DSM is not selected from an unrelated region
    automatically. The original ZIP and TIFFs are not modified.
 
-## Second trial: automatic download
+## Automatic download and registration
 
-Select a source in 地域から探す. Set a small area, then search its index.
+Select a source in **地域から探す**, confirm the Planner's requested area (or enter
+bounds), and press **対象範囲の索引を確認**. Start with a small area. Inspect
+candidate counts, acknowledge the applicable terms, then press **取得・品質検査へ**.
 Yamanashi's source profile uses a MVT index and feature URL; the GSJ Hyogo
 profile uses the XYZ tile index and signed 24-bit numeric WebP. Inspect any
 warnings and the DEM/DSM counts. Confirm both original and distribution terms
 before downloading. Completed files are cached; the Job can be resumed after
 an interruption. Do not treat missing or failed index records as confirmed
 absence of data. An explicit small bbox is recommended for initial trials.
-After downloading, review metadata and register through the same import flow.
-For the GSJ sample start near the tile `16/57287/25996`; avoid a wide region on
-the first test. The tile sample position is represented as a northwest point.
+For the bundled Yamanashi and Hyogo profiles, a matching download receipt set
+with paired DEM/DSM asset IDs starts a strict quality inspection automatically.
+The source metadata describes only the relative assumption for that pair set;
+it does not certify an absolute datum, acquisition dates, or accuracy. Review
+the quality report, expand the metadata if needed, and explicitly confirm
+registration. Mixed, incomplete, manually uploaded or unsupported sources
+require manual vertical review. Local profile overrides inherit this suggestion
+only when the provider settings match; their files are not rewritten.
+For a reproducible public starting area, open `configs/geography/tatsuno-coverage.json`
+with Planner and set the coverage tool to radius 500 m, spacing 100 m, receiver
+height 1 m. Open Explorer from **地形・周辺環境**. Choose Hyogo. GSJ numeric tile
+samples are represented as northwest points. Yamanashi and Hyogo acquisition was
+verified in operator-local trials (see [validation](validation.md)); the supplied
+Profiles use the observed direct HTTPS endpoints and approved hosts. Existing
+user overrides take precedence: export and review them against the bundled
+Profiles before changing settings. The software never rewrites an override.
+Once registered, choose **登録済み → 現在の計画で使う**; recalculate with the selected
+model. If registration fails, inspect the quality report and source evidence;
+never declare an unknown datum verified just to bypass the gate.
 
 ## Extending to another provider
 
@@ -68,7 +84,7 @@ User settings and originals are under `environment-data/_explorer`; the existing
 registered dataset root is unchanged. A provider may be added through the UI
 without changing propagation code if it fits the supported adapters.
 
-## Limits of this first integration
+## Limits and verification
 
 - Registered and candidate footprints use per-file or per-feature bounding
   rectangles, not exact validity polygons. Quality map overlays are at the
@@ -85,6 +101,9 @@ without changing propagation code if it fits the supported adapters.
   detailed design are not part of this patch.
 - Jobs resume at completed-file boundaries (not HTTP byte-range resume).
   A registration publication is atomic; cancellation is cooperative.
-- Source profile editing is currently JSON-based, not a full structured form.
-  Live network verification of these profiles, full Planner/browser regression,
-  and Windows tests remain required before release.
+- Source profile editing is JSON-based, not a full structured form. New
+  providers must use an existing catalog adapter (MVT asset index or XYZ ID list)
+  or implement a new adapter; manual GeoTIFF registration is also available.
+  Yamanashi and Hyogo acquisition and Windows regressions have been operator-tested;
+  provider changes may still require a Profile update. Live GSI building and
+  WorldCover acquisition was not repeated in the consolidation gate.
