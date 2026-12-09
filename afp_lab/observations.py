@@ -207,6 +207,10 @@ def radial_candidates(rows, angle_deg=3, min_gap=50, max_gap=300, limit=15):
 def evaluate(raw, key, config, options, dem, *, model=None, source_kind='gsi_dem'):
 
     """Use exactly the existing terrain model, at real coordinates, not grid centres."""
+    from .formats import field_payload
+    from .planning_environment import require_legacy_model
+    config = field_payload(config)
+    require_legacy_model(config)
     if model is None:
         from . import terrain as model
     s=next((s for s in sessions(raw) if s['key']==key),None)

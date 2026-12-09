@@ -26,10 +26,10 @@
  */
 (function (root, factory) {
   'use strict';
-  const api = factory();
+  const api = factory(typeof module === 'object' && module.exports ? require('./environment.js') : root.AFPEnvironment);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AFPPlannerState = api;
-})(typeof globalThis === 'object' ? globalThis : this, function () {
+})(typeof globalThis === 'object' ? globalThis : this, function (environment) {
   'use strict';
 
   const EQUIPMENT_SCHEMA = 'afp-planner-equipment-v1';
@@ -87,7 +87,9 @@
 
   /** Expand only this versioned UI metadata. Legacy Fields are left unchanged. */
   function decodeField(raw) {
-    const config = copy(raw);
+    const config = copy(raw?.format || raw?.schema_version ? environment.unwrapField(raw) : raw);
+    if (config?.schema) throw Error('Unsupported Field schema');
+    environment.validateVersions(config);
     validateConfig(config);
     const installedIds = rows(config).map(node => node.id);
     if (!config.planner || !own(config.planner, 'equipment')) return {config, installedIds, optionalCandidateIds: []};
@@ -137,6 +139,7 @@
         const physicalIds = new Set(config.nodes.map(node => node.id));
         const deleted = new Set(before.config.nodes.filter(node => !physicalIds.has(node.id)).map(node => node.id));
         if (Array.isArray(config.network?.nodes)) config.network.nodes = config.network.nodes.filter(node => !deleted.has(node.id));
+        if (config.environment?.sites) for (const id of deleted) delete config.environment.sites[String(id)];
         if (deleted.size && Array.isArray(config.messages)) config.messages = config.messages.filter(message =>
           !message || !['src', 'dst', 'link_dst'].some(key => deleted.has(message[key])));
       }
@@ -282,6 +285,9 @@
     function addNode(node, networkNode = null, settings = {}) {
       return transact('add', context => {
         if (!object(node) || !validId(node.id) || context.config.nodes.some(item => item.id === node.id)) throw Error('Invalid or duplicate node ID');
+        if(settings.autoOrigin && !context.config.nodes.length){
+          context.config.geography.origin_lat=node.lat;context.config.geography.origin_lon=node.lon;
+        }
         context.config.nodes.push(copy(node));
         context.selectedId = node.id;
         if (networkNode !== null) replaceNetwork(context, node.id, networkNode);

@@ -268,7 +268,9 @@ def import_report(raw, session_key, source=None, source_operating_state='unknown
 
 def evaluate_report(report, config, source_id, antenna_m, profiles, dem=None, source_kind='gsi_dem', *, dem_factory=None):
     """Evaluate the requested subset at actual sample coordinates, preserving input."""
-    check_field(config)
+    from .planning_environment import require_legacy_model
+    config = check_field(config)
+    require_legacy_model(config)
     antenna_m = legacy.number(antenna_m, .1, 100, 'mobile antenna height')
     if type(source_id) is not int:
         raise ValueError('Invalid source ID')

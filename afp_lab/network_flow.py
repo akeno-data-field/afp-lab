@@ -8,14 +8,14 @@ import math
 from pathlib import Path
 
 from .network_plan import SCHEMA
+from .formats import require_report
 
 ASSIGNMENT = 'afp-network-flow-assignment-v1'
 SCHEMA_FLOW = 'afp-network-flow-v1'
 
 
 def fingerprint(report):
-    if not isinstance(report, dict) or report.get('schema') != SCHEMA:
-        raise ValueError('Expected afp-network-plan-v1 report')
+    require_report(report, 'afp-network-plan')
     return hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=True,
                                     allow_nan=False, separators=(',', ':')).encode()).hexdigest()
 

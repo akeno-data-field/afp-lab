@@ -4,12 +4,13 @@
 (function (root, factory) {
   'use strict';
   const api = factory(typeof module === 'object' && module.exports
-    ? require('./planner_state.js') : root.AFPPlannerState);
+    ? require('./planner_state.js') : root.AFPPlannerState, typeof module === 'object' && module.exports ? require('./environment.js') : root.AFPEnvironment);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AFPPlannerSession = api;
-})(typeof globalThis === 'object' ? globalThis : this, function (stateAPI) {
+})(typeof globalThis === 'object' ? globalThis : this, function (stateAPI, environment) {
   'use strict';
-  const SCHEMA = 'afp-planner-workspace-v1';
+  const SCHEMA = 'afp-planner-workspace-v2';
+  const SUPPORTED = [SCHEMA, 'afp-planner-workspace-v1'];
   const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const number = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
@@ -135,8 +136,9 @@
       && /^(lora|esp_now|esp_now_lr):[0-9]{1,10}$/.test(value.selectedRowId), '選択した実測点が不正です。');
   }
   function decode(raw) {
-    requireValue(object(raw) && raw.schema === SCHEMA, '対応していない作業ファイルのバージョンです。');
-    keys(raw, ['schema', 'field', 'installed_ids', 'optional_candidate_ids', 'selected_id', 'evaluation', 'operation', 'design'], ['observation_overlay']);
+    requireValue(object(raw) && SUPPORTED.includes(raw.schema), '対応していない作業ファイルのバージョンです。');
+    keys(raw, ['schema', 'field', 'installed_ids', 'optional_candidate_ids', 'selected_id', 'evaluation', 'operation', 'design'], ['observation_overlay', 'observation_predictions']);
+    if (raw.schema === SCHEMA) requireValue(raw.field?.format === 'afp-field' && raw.field.schema_version === 2, 'v2作業ファイルにはField v2が必要です。');
     const value = copy(raw), editing = stateAPI.decodeField(value.field);
     const physical = new Set(editing.config.nodes.map(node => node.id));
     const geography = editing.config.geography;
@@ -151,7 +153,7 @@
     if (value.evaluation !== null) reference(value.evaluation, false, true);
     const operation = value.operation;
     keys(operation, ['selections', 'capacity_model', 'capacity_draft', 'temporal_settings']);
-    const demands = new Map((value.field.network?.nodes || []).filter(node => object(node.demand)).map(node => [String(node.id), node.demand]));
+    const demands = new Map((environment.unwrapField(value.field).network?.nodes || []).filter(node => object(node.demand)).map(node => [String(node.id), node.demand]));
     if (operation.selections !== null) {
       requireValue(object(operation.selections) && value.evaluation !== null, '経路の選択には評価への参照が必要です。');
       const selected = Object.keys(operation.selections);
@@ -159,7 +161,7 @@
         && (operation.selections[key] === null || integer(operation.selections[key], 0, Number.MAX_SAFE_INTEGER))), '経路の選択とデータ発生源が一致しません。');
     }
     requireValue(operation.capacity_draft === null || shortString(operation.capacity_draft, 250000, true), '編集中の容量モデルが不正です。');
-    const profiles = value.field.network_profiles ?? [];
+    const profiles = editing.config.network_profiles ?? [];
     requireValue(Array.isArray(profiles) && profiles.length <= 8
       && profiles.every(profile => object(profile) && identifier(profile.id))
       && new Set(profiles.map(profile => profile.id)).size === profiles.length, '無線プロファイルの一覧が不正です。');
@@ -167,13 +169,18 @@
     temporal(operation.temporal_settings, demands);
     design(value.design);
     if (own(value, 'observation_overlay')) observationOverlay(value.observation_overlay);
+    if (own(value, 'observation_predictions') && value.observation_predictions !== null) {
+      keys(value.observation_predictions, ['run_id', 'report_sha256']);
+      requireValue(run(value.observation_predictions.run_id) && hash(value.observation_predictions.report_sha256) && value.observation_overlay !== null && value.observation_overlay !== undefined, '地点予測の参照が不正です。');
+    }
     return {...value, editing};
   }
   function encode(input) {
+    requireValue(!own(input, 'schema') || SUPPORTED.includes(input.schema), '対応していない作業ファイルのバージョンです。');
     const {editing: ignored, ...source} = input;
-    const {editing, ...value} = decode({schema: SCHEMA, ...source});
+    const {editing, ...value} = decode({...source, schema: SCHEMA, field: environment.encodeField(source.field)});
     return value;
   }
-  const isWorkspace = value => object(value) && value.schema === SCHEMA;
+  const isWorkspace = value => object(value) && SUPPORTED.includes(value.schema);
   return {SCHEMA, encode, decode, isWorkspace};
 });

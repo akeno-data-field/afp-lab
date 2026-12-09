@@ -9,6 +9,7 @@ from unittest.mock import patch
 from afp_lab.network_plan import evaluate, main
 from afp_lab.network_planner_api import handle, restore_link
 from tests.test_network_plan import FlatDEM, ROOT
+from afp_lab.field_config import decode_field_document
 
 
 class TestNetworkPlannerAPI(unittest.TestCase):
@@ -28,7 +29,9 @@ class TestNetworkPlannerAPI(unittest.TestCase):
             report = response['report']; dest = Path(response['directory'])
             self.assertEqual(report, evaluate(self.raw, self.profiles, FlatDEM(), 'synthetic_test'))
             self.assertEqual(json.loads((dest/'network-plan.json').read_text(encoding='utf-8')), report)
-            frozen = json.loads((dest/'field.json').read_text(encoding='utf-8'))
+            document = json.loads((dest/'field.json').read_text(encoding='utf-8'))
+            self.assertEqual(document['schema_version'], 2)
+            frozen = decode_field_document(document)
             self.assertEqual(frozen['network_profiles'], report['plan']['profiles'])
             self.assertEqual(self.raw, before)
             self.assertEqual(frozen['network'], self.raw['network'])

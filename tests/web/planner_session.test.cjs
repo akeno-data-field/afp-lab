@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {create: createState} = require('../../afp_lab/web/planner_state.js');
 const {encode, decode, isWorkspace, SCHEMA} = require('../../afp_lab/web/planner_session.js');
+const environment = require('../../afp_lab/web/environment.js');
 const clone = value => JSON.parse(JSON.stringify(value));
 
 function workspace() {
@@ -16,7 +17,7 @@ function workspace() {
   const state = createState({getConfig: () => config, setConfig: value => {config = value;},
     getSelectedId: () => selected, setSelectedId: value => {selected = value;}});
   state.setInstalled(3, false); state.setOptionalCandidate(3, true);
-  return {field: state.exportField(), installed_ids: [1, 2], optional_candidate_ids: [3], selected_id: 3,
+  return {field: environment.encodeField(state.exportField()), installed_ids: [1, 2], optional_candidate_ids: [3], selected_id: 3,
     evaluation: {run_id: '20260101T000000Z-aabbccdd', plan_sha256: 'a'.repeat(64), input_key: 'opaque-client-input-key'},
     operation: {selections: {'1': 0}, capacity_model: {schema: 'afp-network-capacity-model-v1', packing: 'separate_samples',
       planning_limit_pct: 50, profiles: {'radio-a': {radio_group: 'wifi', channel_group: 'test-channel', status: 'hypothesis',
@@ -50,11 +51,11 @@ test('workspace roundtrip preserves current equipment, unused candidates, drafts
 test('incomplete editing drafts can be saved before a connectivity run exists', () => {
   const input = workspace();
   input.evaluation = null; input.operation.selections = null; input.operation.capacity_model = null;
-  input.field.network.nodes[0].profiles = []; delete input.field.network.nodes[0].demand;
+  input.field.data.network.nodes[0].profiles = []; delete input.field.data.network.nodes[0].demand;
   input.design.reference = null; Object.assign(input.design.draft, {step: 2, layouts: [], routes: [], chosen: ''});
   const result = decode(encode(input));
-  assert.deepEqual(result.field.network.nodes[0].profiles, []);
-  assert.equal(Object.hasOwn(result.field.network.nodes[0], 'demand'), false);
+  assert.deepEqual(result.field.data.network.nodes[0].profiles, []);
+  assert.equal(Object.hasOwn(result.field.data.network.nodes[0], 'demand'), false);
   assert.equal(result.evaluation, null); assert.equal(result.design.reference, null);
   assert.equal(result.design.draft.step, 2);
 });
@@ -75,8 +76,8 @@ test('conflicting membership and missing selections are rejected without modifyi
     value => {value.installed_ids.push(1);},
     value => {value.optional_candidate_ids = [];},
     value => {value.selected_id = 99;},
-    value => {value.field.nodes[0].lat = 999;},
-    value => {value.field.planner.equipment.inactive_nodes.push(value.field.network.nodes[0]);}
+    value => {value.field.data.nodes[0].lat = 999;},
+    value => {value.field.data.planner.equipment.inactive_nodes.push(value.field.data.network.nodes[0]);}
   ]) {
     const invalid = clone(original); mutate(invalid); const snapshot = clone(invalid);
     assert.throws(() => decode(invalid)); assert.deepEqual(invalid, snapshot);
@@ -111,8 +112,8 @@ test('route selections remain tied to a saved plan and its exact source set', ()
 
 test('capacity and temporal settings are checked while unapplied model text is preserved', () => {
   for (const mutate of [
-    value => {value.field.network_profiles = {};},
-    value => {value.field.network_profiles = [null];},
+    value => {value.field.data.network_profiles = {};},
+    value => {value.field.data.network_profiles = [null];},
     value => {value.operation.capacity_model.profiles.unknown = value.operation.capacity_model.profiles['radio-a'];},
     value => {value.operation.capacity_model.profiles['radio-a'].bit_rate_bps = 0;},
     value => {value.operation.temporal_settings.duration_s = 0;},
@@ -151,20 +152,20 @@ test('invalid comparison state and duplicate checkpoints reject the complete wor
 
 test('decoded and encoded workspaces do not retain mutable aliases into their input', () => {
   const input = workspace(), encoded = encode(input), decoded = decode(encoded);
-  decoded.field.nodes[0].label = 'Edited decoded label';
+  decoded.field.data.nodes[0].label = 'Edited decoded label';
   decoded.editing.config.network.nodes[0].demand.bytes_per_sample = 99;
   decoded.design.draft.routes.length = 0;
   decoded.operation.capacity_model.profiles['radio-a'].bit_rate_bps = 123;
-  assert.equal(encoded.field.nodes[0].label, 'Synthetic 1');
-  assert.equal(encoded.field.network.nodes[0].demand.bytes_per_sample, 32);
+  assert.equal(encoded.field.data.nodes[0].label, 'Synthetic 1');
+  assert.equal(encoded.field.data.network.nodes[0].demand.bytes_per_sample, 32);
   assert.equal(encoded.design.draft.routes.length, 2);
   assert.equal(input.operation.capacity_model.profiles['radio-a'].bit_rate_bps, 1000000);
 });
 
 test('a single unconfigured site can save an observation reference without a network evaluation', () => {
   const input = workspace();
-  input.field.nodes = [input.field.nodes[0]];
-  delete input.field.network; delete input.field.network_profiles; delete input.field.planner;
+  input.field.data.nodes = [input.field.data.nodes[0]];
+  delete input.field.data.network; delete input.field.data.network_profiles; delete input.field.data.planner;
   input.installed_ids = []; input.optional_candidate_ids = []; input.selected_id = 1;
   input.evaluation = null; input.design = null;
   input.operation = {selections: null, capacity_model: null, capacity_draft: null, temporal_settings: null};
@@ -172,9 +173,9 @@ test('a single unconfigured site can save an observation reference without a net
     show: true, track: true, mode: 'esp_now_lr', selectedRowId: 'esp_now_lr:12', expanded: false};
   const encoded = encode(input), restored = decode(encoded);
   assert.deepEqual(restored.observation_overlay, input.observation_overlay);
-  assert.deepEqual(restored.field.nodes, input.field.nodes);
+  assert.deepEqual(restored.field.data.nodes, input.field.data.nodes);
   assert.equal(restored.evaluation, null);
-  assert.equal(restored.field.network, undefined);
+  assert.equal(restored.field.data.network, undefined);
   assert.deepEqual(encode(restored), encoded);
 });
 
@@ -193,4 +194,24 @@ test('observation workspace references reject embedded data and malformed identi
   const restored = decode(encode(original)); restored.observation_overlay.show = false;
   assert.equal(original.observation_overlay.show, true);
   assert.equal(decode(encode({...original, observation_overlay: null})).observation_overlay, null);
+});
+
+test('environment and separate prediction references survive workspace serialization', () => {
+  const input=workspace();environment.ensure(input.field.data);
+  input.field.data.environment.sites['1']={clutter:environment.defaultClutter('URBAN')};
+  input.observation_overlay={run_id:'20260101T000000Z-11223344',report_sha256:'d'.repeat(64),show:true,track:true,mode:'lora',selectedRowId:'lora:1',expanded:false};
+  input.observation_predictions={run_id:'20260101T000000Z-55667788',report_sha256:'e'.repeat(64)};
+  const saved=decode(encode(input));
+  assert.deepEqual(saved.editing.config.environment,input.field.data.environment);
+  assert.deepEqual(saved.observation_predictions,input.observation_predictions);
+  assert.notEqual(saved.observation_predictions.report_sha256,saved.observation_overlay.report_sha256);
+  assert.throws(()=>encode({...input,observation_overlay:null}),/地点予測/);
+  assert.throws(()=>encode({...input,observation_predictions:{...input.observation_predictions,report:{}}}),/作業JSON/);
+});
+
+test('workspace v1 imports lightly but all new saves identify Field and workspace v2', () => {
+  const old=workspace();old.schema='afp-planner-workspace-v1';old.field=old.field.data;
+  const read=decode(old);assert.equal(read.editing.config.nodes.length,3);
+  const saved=encode(read);assert.equal(saved.schema,'afp-planner-workspace-v2');assert.equal(saved.field.schema_version,2);
+  assert.throws(()=>decode({...old,schema:'afp-planner-workspace-v2'}),/Field v2/);
 });

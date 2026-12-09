@@ -407,3 +407,13 @@ test('a failed memento restore rolls undo back without consuming its history ent
   assert.equal(config.nodes[0].antenna_m, 8); assert.equal(memento, after); assert.equal(state.canUndo(), true);
   fail = false; state.undo(); assert.equal(config.nodes[0].antenna_m, 2); assert.equal(memento, before);
 });
+
+test('first placement sets origin once, and undo restores it', () => {
+  const raw=field();raw.nodes=[];delete raw.network;raw.messages=[];
+  const f=fixture(raw);const p={...physical(1),lat:34.8,lon:134.5};
+  f.state.addNode(p,null,{autoOrigin:true});
+  assert.deepEqual(f.config.geography,{origin_lat:34.8,origin_lon:134.5});
+  f.state.addNode(physical(2),null,{autoOrigin:true});
+  assert.deepEqual(f.config.geography,{origin_lat:34.8,origin_lon:134.5});
+  f.state.undo();f.state.undo();assert.deepEqual(f.config.geography,raw.geography);
+});

@@ -2,7 +2,7 @@ import copy, json, tempfile, threading, unittest, urllib.request, urllib.error
 from pathlib import Path
 from unittest.mock import patch
 from afp_lab.paths import WEB_ROOT
-from afp_lab.field_config import load_field, check_field, default_path
+from afp_lab.field_config import load_field, check_field, default_path, decode_field_document
 from afp_lab.planner import check_config, run_layout, PlannerServer
 from afp_lab.providers import provider_ids, create_dem, MAP_PROVIDERS
 from afp_lab.terrain import GsiDEM, prepare
@@ -43,7 +43,7 @@ class TestFieldConfig(unittest.TestCase):
             self.assertEqual(r['summaries'][0]['summary']['delivered'],1)
             frozen=json.loads((Path(tmp)/'run'/'prepared-01.json').read_text(encoding='utf-8'))
             self.assertEqual(frozen['terrain']['origin_lat'],43.06);self.assertEqual(frozen['terrain']['nodes'][0]['ground_m'],50)
-            self.assertEqual(json.loads((Path(tmp)/'run'/'geography.json').read_text(encoding='utf-8')),before)
+            self.assertEqual(decode_field_document(json.loads((Path(tmp)/'run'/'geography.json').read_text(encoding='utf-8'))),before)
             manifest=json.loads((Path(tmp)/'run'/'traces'/'01'/'manifest.json').read_text(encoding='utf-8'))
             self.assertNotIn('planner',manifest['node_plans']['1']);self.assertNotIn('geography',manifest['node_plans']['1'])
         self.assertEqual(raw,before)
@@ -75,7 +75,7 @@ class TestFieldConfig(unittest.TestCase):
             t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
             try:
                 with urllib.request.urlopen(server.origin+'/api/config') as response:r=json.load(response)
-                self.assertEqual(r['config'],other_field());self.assertIn('gsi',r['map_providers']);self.assertIn('gsi_dem',r['dem_providers'])
+                self.assertEqual(decode_field_document(r['config']),other_field());self.assertIn('gsi',r['map_providers']);self.assertIn('gsi_dem',r['dem_providers'])
                 raw=other_field();raw['geography']['dem_provider']='unknown'
                 req=urllib.request.Request(server.origin+'/api/run',data=json.dumps({'config':raw}).encode(),headers={'Origin':server.origin,'X-AFP-Token':r['token'],'Content-Type':'application/json'})
                 with patch('afp_lab.planner.create_dem') as factory:

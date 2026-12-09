@@ -1429,3 +1429,31 @@ body.pw-previewing #plannerWorkspace .pw-map-region .mapwrap {
     padding-bottom: 11px;
   }
 }
+
+/* Environment assumptions stay visible next to the placement workflow. */
+.environment-panel{margin:0 0 14px;padding:12px 16px;border:1px solid var(--line);border-radius:9px;background:#f6faf7}
+.environment-panel>summary{font-size:14px;line-height:1.6;margin:0}
+.environment-panel>summary span{font-weight:400;color:var(--muted);margin-left:10px}
+.environment-panel[open]>summary{margin-bottom:12px}
+.environment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.environment-wide{grid-column:1/-1}
+.environment-panel label{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.environment-panel select,.environment-panel input{width:100%;margin-top:5px}
+.environment-panel .small{line-height:1.7;overflow-wrap:anywhere}
+.environment-loss-row{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;padding:10px 0;border-top:1px solid var(--line)}
+.environment-loss-row>p{grid-column:1/-1;margin:0;font-size:12px}
+.environment-loss-detail{padding:8px 10px;background:#eef4f0;border-radius:6px;line-height:1.7;overflow-wrap:anywhere}
+@media(max-width:650px){.environment-grid,.environment-loss-row{grid-template-columns:1fr}.environment-panel>summary span{display:block;margin-left:0}.environment-panel{padding:11px}}
+.environment-compare{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.environment-compare h3{font-size:14px;margin:0 0 7px}
+.environment-compare-scroll{overflow:auto;margin-top:10px}
+.environment-compare table{border-collapse:collapse;width:100%;min-width:650px;font-size:12px}
+.environment-compare th,.environment-compare td{text-align:left;vertical-align:top;white-space:pre-line;line-height:1.7;padding:9px;border:1px solid var(--line)}
+.environment-compare th{background:#edf4ef}
+.environment-compare td button{display:block;margin:4px 0;width:100%;font-size:11px}
+
+/* Calculation control lives outside disabled editor fieldsets and tool dialogs. */
+#calculationProgress{position:fixed;right:16px;bottom:16px;width:min(380px,calc(100vw - 32px));box-sizing:border-box;z-index:10000;background:white;color:#243549;border:1px solid #879bb0;border-radius:10px;box-shadow:0 4px 20px #0003;padding:14px;}
+#calculationProgress[hidden]{display:none;}
+#calculationProgress p{margin:6px 0;overflow-wrap:anywhere;}
+#calculationProgress progress{width:100%;}

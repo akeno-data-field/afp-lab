@@ -1,0 +1,70 @@
+{
+  "format": "afp-field",
+  "schema_version": 2,
+  "created_by": {
+    "application": "afp-lab",
+    "version": "0.9.0"
+  },
+  "data": {
+    "name": "Tatsuno Castle illustrative coverage",
+    "geography": {
+      "origin_lat": 34.868697,
+      "origin_lon": 134.544872,
+      "profile_step_m": 10,
+      "frequency_mhz": 920.6,
+      "tx_dbm": 13,
+      "sensitivity_dbm": -120,
+      "extra_loss_db": 0,
+      "antenna_gain_db": 0
+    },
+    "nodes": [
+      {
+        "id": 1,
+        "label": "Hypothetical transmitter",
+        "lat": 34.868697,
+        "lon": 134.544872,
+        "antenna_m": 5
+      }
+    ],
+    "messages": [],
+    "environment": {
+      "schema": "afp-environment-v1",
+      "ground": {
+        "kind": "gsi_dem"
+      },
+      "surface": null,
+      "sites": {},
+      "receiver_clutter": null
+    },
+    "propagation": {
+      "schema": "afp-propagation-v1",
+      "model_id": "fspl-dominant-knife-edge-v1",
+      "extra_loss_policy": {},
+      "surface_sampling": {
+        "algorithm": "native-cell-entry-mid-exit-v1",
+        "curve_tolerance_cells": 0.1,
+        "max_transform_depth": 24
+      },
+      "diffraction_engine": "p526-16-delta-bullington-land-v1"
+    },
+    "planner": {
+      "field_name": "Tatsuno Castle illustrative coverage",
+      "view": {
+        "lat": 34.868697,
+        "lon": 134.544872,
+        "zoom": 15,
+        "layer": "std"
+      },
+      "map_provider": "gsi",
+      "mode": "auto",
+      "base_id": 1,
+      "coverage": {
+        "source_id": 1,
+        "radius_m": 500,
+        "spacing_m": 100,
+        "receiver_antenna_m": 1,
+        "stable_margin_db": 10
+      }
+    }
+  }
+}

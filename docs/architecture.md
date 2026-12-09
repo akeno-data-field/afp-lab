@@ -4,11 +4,12 @@ The Python and browser implementations are the authoritative reference for the s
 
 ```mermaid
 flowchart TD
-    MP[Map Planner / Field Config] --> TP[Terrain preparation]
-    MP --> CV[Coverage Engine]
-    TP --> PM[Shared link model]
-    CV --> PM
-    PM --> DEM[Elevation Provider / GSI cache]
+    MP[Map Planner / Field document] --> CV[Coverage / network / measured points]
+    CV --> PM[Propagation model]
+    PM --> DEM[Ground and surface providers]
+    DEM --> GSI[GSI DEM cache]
+    DEM --> REG[Registered DEM / DSM revision]
+    MP --> TP[Legacy terrain preparation]
     TP --> FS[Frozen scenario]
     FS --> Lab[Experiment runner]
     Lab --> NS[NodeSession / AFPNode]
@@ -38,22 +39,43 @@ The public repository groups Python modules under `afp_lab/`, browser templates 
 | `afp_lab/lab.py` | Normalize/split scenario, run, record and write report |
 | `afp_lab/recorder.py` | JSONL, stream manifest, offline collection, observation boundaries |
 | `afp_lab/dem_gsi.py`, `afp_lab/providers.py` | Elevation acquisition/cache/provenance; trusted map/provider definitions |
-| `afp_lab/field_config.py` | Field Config and default catalog |
+| `afp_lab/field_config.py`, `afp_lab/formats.py` | Field validation/default catalog and explicit document-format boundary |
+| `afp_lab/environment.py`, `afp_lab/planning_environment.py` | Normalized environment/model contracts, request-scoped providers, planning integration and provenance checks |
+| `afp_lab/propagation.py`, `afp_lab/clutter_p2108.py` | Shared terrain/DSM/P.2108 evaluation, loss/geometry evidence and guarded native NTIA adapter |
+| `afp_lab/raster_surface.py`, `afp_lab/surface_import.py` | Native-grid raster sampling and immutable local DEM/DSM registration |
 | `afp_lab/paths.py` | Bundled config and web resource paths |
-| `afp_lab/terrain.py` | Shared link physics, profiles, frozen scenario |
+| `afp_lab/terrain.py` | Baseline terrain physics, local projection and frozen legacy packet scenario |
 | `afp_lab/coverage.py` | Grid planning, bounds, deterministic point predictions and inspection |
 | `afp_lab/planner.py`, `afp_lab/web/planner.html` | Loopback HTTP service and map/coverage editor |
 | `afp_lab/web/planner_state.js` | DOM-free equipment edits, current/comparison membership, Field metadata and bounded undo with host mementos |
 | `afp_lab/web/planner_evaluation.js` | DOM-free input keys, preflight guidance, request ownership, frozen results, matching-result restoration and connectivity summaries |
 | `afp_lab/web/planner_session.js` | Versioned workspace encoding/validation, editable inputs and opaque saved-result/stage references |
+| `afp_lab/web/environment.js`, `afp_lab/web/environment_ui.js` | Field envelope, environment preflight/freshness keys, model/dataset controls, same-condition model comparison and physical/reference section rendering |
 | `afp_lab/web/planner_comparison.js` | Computed representative cards and explicit preview/return/adopt controls through `AFPNetwork` |
 | `afp_lab/web/planner_workspace.js`, `afp_lab/web/planner_workspace.css` | Real-map layout, one equipment inspector, current-result/problem views and purpose-specific entry points |
 | `afp_lab/web/planner_tools.js` | One active tool pane, purpose catalog, contextual heading, close/focus behavior and routing over the original controls |
 | `afp_lab/web/network_planner.js` | Network requests/detail views and the explicit `AFPNetwork` preparation/navigation bridge |
 | `afp_lab/web/multi_radio.js`, `afp_lab/web/observation.js` | Existing radio-profile coverage and LoRa observation behavior, exposed through `AFPCoverage` and `AFPObservation` |
-| `afp_lab/survey_overlay.py`, `afp_lab/web/survey_overlay.js` | Safe mixed-schema Field Survey import, single-station measured map layer, immutable source binding and exact-point hypotheses; no network demand or DEM needed for import |
+| `afp_lab/survey_overlay.py`, `afp_lab/observation_predictions.py`, `afp_lab/web/survey_overlay.js` | Mixed-schema measurement import, immutable source binding and separate exact-point prediction artifacts; no network demand or DEM needed for import |
 | `afp_lab/web/observatory.html` | Self-contained experiment report visualization |
 | `firmware/` | Portable C++ AFP core, direct Field Survey, E220 UART adapter and board/UI/logging integration; see the [firmware guide](../firmware/README.md) |
+
+## Field document boundary
+
+Editable files and HTTP `config` values use this explicit envelope. `data` is the internal Field object; the browser and calculation functions work with that object after validating the boundary.
+
+```json
+{
+  "format": "afp-field",
+  "schema_version": 2,
+  "created_by": {"application": "afp-lab", "version": "0.9.0"},
+  "data": {"geography": {}, "nodes": [], "messages": []}
+}
+```
+
+The example shows the envelope only; real geography and equipment must still pass Field validation. `created_by.version` records the producer, while `format` and `schema_version` determine reader support. Unknown document formats, schema versions and envelope keys are rejected before interpreting their payload. A known version is not inferred from the producer's version number. Bare legacy Fields remain a lightweight input path; new exports always use this envelope. The project does not promise exact reproduction of all old numerical results or require a parallel legacy implementation for every new feature.
+
+`formats.field_payload()` / `field_document()` and browser `AFPEnvironment.unwrapField()` / `encodeField()` implement the boundary. An older reader must not accept a new Field by silently dropping `environment` or `propagation`; those members are inside the versioned `data` payload. Existing old software cannot be repaired by metadata, so new exported files deliberately are not shaped like a bare legacy Field. Current readers reject unknown nested environment/model schemas and model IDs. `geography.dem_provider` is removed when the explicit environment owns ground selection, avoiding two conflicting elevation sources.
 
 ## Planner equipment editing state
 
@@ -71,7 +93,7 @@ Field export keeps all registered `nodes` but writes only current equipment to `
 | `inactive_nodes` | Complete network metadata for unused eligible nodes, referencing existing physical IDs and not overlapping exported `network.nodes`. |
 | `optional_ids` | Up to eight distinct eligible node IDs selected for comparison, whether currently included or unused. |
 
-`decodeField()` validates this metadata before expanding inactive rows into the editing configuration. Exported active rows determine `installedIds`; decoding retains candidate IDs and settings. A legacy Field without this metadata retains its existing network rows as current equipment and starts with no optional candidates. Unconfigured map locations and legacy LoRa channel/relay flags are not converted into network roles. The ordinary network CLI evaluates the exported active subset. This metadata remains a Field extension; the separate workspace envelope below wraps that Field with operating inputs and references, without changing the result-report formats. See [network planning](network-planning.md#map-first-equipment-editing) for the user-facing behavior and [usage](usage.md) for operation.
+`decodeField()` validates this metadata before expanding inactive rows into the editing configuration. Exported active rows determine `installedIds`; decoding retains candidate IDs and settings. A legacy Field without this metadata retains its existing network rows as current equipment and starts with no optional candidates. Unconfigured map locations and legacy LoRa channel/relay flags are not converted into network roles. The ordinary network CLI evaluates the exported active subset. This metadata remains a Field extension; the separate workspace envelope below wraps the versioned Field with operating inputs and references. See [network planning](network-planning.md#map-first-equipment-editing) for the user-facing behavior and [usage](usage.md) for operation.
 
 ## Planner purpose-specific tools
 
@@ -91,7 +113,7 @@ Field export keeps all registered `nodes` but writes only current equipment to `
 | `research` | The existing shared LoRa assumptions or packet-experiment controls/results. |
 | `catalog` | Purpose links to these tools; it contains no duplicate evaluation forms. |
 
-`AFPTools.open(toolId, options)` selects the view. Options can identify `sourceId`, `nodeId`, a setting `section`, a coverage `mode`, and whether to focus or scroll. `close`, `sync`, `openForTarget` and `reset` handle closing, context/availability updates, legacy target routing and a new document; `current`/`snapshot` expose view state. These operations do not establish new result validity or modify report formats. The engine scripts may show or hide inner results when requests complete, but they do not reopen an outer view that the user closed. The purpose controller itself does not change calculation algorithms or result validity. The single-station observation extension below adds its own bounded import/snapshot endpoints while reusing existing terrain calculations; runtime dependencies remain unchanged.
+`AFPTools.open(toolId, options)` selects the view. Options can identify `sourceId`, `nodeId`, a setting `section`, a coverage `mode`, and whether to focus or scroll. `close`, `sync`, `openForTarget` and `reset` handle closing, context/availability updates, legacy target routing and a new document; `current`/`snapshot` expose view state. These operations do not establish new result validity or modify report formats. The engine scripts may show or hide inner results when requests complete, but they do not reopen an outer view that the user closed. The purpose controller itself does not change calculation algorithms or result validity. The single-station overlay has bounded import/snapshot endpoints and reuses the shared propagation path for new predictions. Baseline viewing and GSI calculations remain dependency-free; registered rasters and native P.2108 use optional dependencies.
 
 Network entry points prepare the appropriate existing view and call the controller directly: `AFPNetwork.openConnection(sourceId?)`, `openFlow`, `openTemporal`, `openDesign` and `openOptimize`. `open()` selects communication conditions; `openEquipment(nodeId?)` selects the shared metadata table. `prepareSettingsView(section)` only switches the two named sections, their heading and accessibility state, so the controller can honor direct section requests without recursively opening a tool. The selected-equipment inspector continues to own physical movement, height and deletion.
 
@@ -107,7 +129,7 @@ The current-result key is a deterministic representation of evaluated input, sep
 
 | Included in the key | Excluded from the key |
 | --- | --- |
-| All registered node IDs, coordinates and antenna heights; current-plan network membership, roles, profiles, demand and minimum margin; actual radio-profile values and evidence/source fields; calculation origin, DEM provider and profile step. | Display names, selected equipment, map viewport, display layer and comparison-only candidate choices that do not change current-plan membership. |
+| All registered node IDs, coordinates and antenna heights; current-plan network membership, roles, profiles, demand and minimum margin; actual radio-profile values and evidence/source fields; calculation origin and profile step; selected propagation model, ground dataset/revision, active surface or terminal-clutter inputs and effective extra-loss decisions. | Display names, selected equipment, map viewport, display layer, inactive environment drafts and descriptive clutter notes; comparison-only candidate choices that do not change current-plan membership. |
 
 All physical locations are retained in the request and validated by the server, so changing even an unused location conservatively requires another check. Optional-candidate membership alone belongs to the comparison projection. Editing an applied radio profile's values invalidates the current report even if its ID is unchanged; unapplied profile edits are separately flagged before the current report can be used. Label-only changes update UI labels without rewriting the frozen report, its fingerprint, assignments or capacity/time results.
 
@@ -121,25 +143,26 @@ Transport ownership is separate from result validity. During this current-plan r
 
 ## Planner workspace persistence and comparison
 
-`AFPPlannerSession` exposes `SCHEMA`, `encode`, `decode` and `isWorkspace`. The main **作業を保存／作業を開く** uses the versioned `afp-planner-workspace-v1` envelope. The detailed **通信網Field JSONを保存** retains the existing Field-only format for CLI input. Workspace decoding validates the complete envelope before applying it, including matching Field/membership IDs, referenced equipment, model/settings ranges and the form of local run IDs and hashes.
+`AFPPlannerSession` exposes `SCHEMA`, `encode`, `decode` and `isWorkspace`. The main **作業を保存／作業を開く** writes `afp-planner-workspace-v2`. The detailed **通信網Field JSONを保存** writes the version-2 Field document for CLI input. Workspace decoding validates the complete envelope before applying it, including matching Field/membership IDs, referenced equipment, model/settings ranges and local run IDs/hashes. Version-1 workspaces remain a lightweight read path; unsupported versions are rejected, and every new save uses version 2.
 
 | Workspace member | Contract |
 | --- | --- |
-| `schema` | Exactly `afp-planner-workspace-v1`. |
-| `field` | Existing editable Field export, including inactive-equipment metadata and applied radio profiles. |
+| `schema` | Exactly `afp-planner-workspace-v2` for current exports. |
+| `field` | `afp-field`, `schema_version: 2` envelope, including inactive-equipment metadata, applied radio profiles, environment and propagation inputs. |
 | `installed_ids`, `optional_candidate_ids`, `selected_id` | Current equipment, comparison candidates and selected marker. Membership must agree with the Field. |
 | `evaluation` | Null or `{run_id, plan_sha256, input_key}`; a reference, not an embedded trusted report. |
 | `operation` | Route `selections`, applied `capacity_model`, editable `capacity_draft`, and `temporal_settings`; absent values are explicit nulls. |
 | `observation_overlay` (optional) | Null or `{run_id, report_sha256, show, track, mode, selectedRowId, expanded}`. It references one immutable measured report; radio/sequence identifies a selected sample. Older workspace files may omit it. |
+| `observation_predictions` (optional) | Null or `{run_id, report_sha256}` for a separate `afp-observation-predictions-v2` artifact. Its source reference must match `observation_overlay`; it never replaces the measured report. |
 | `design` | Null or a saved-stage `reference`, UI `draft`, and local `checkpoints`. The draft retains the stage/confirmation, candidate and route/layout choices, model text, timing/search settings, chosen candidate and detached/stale state. |
 
-The optional measured reference is restored through `POST /api/observation/overlay-open` with its expected report hash. Failure leaves the Field editable and explains the unavailable measured artifact. Import, explicit source association and point evaluation save separate `afp-observation-overlay-v1` snapshots; source changes do not mutate prior measurements. [Field measurement contracts](observation-v08.md) define those endpoints and evidence semantics.
+The optional measured reference is restored through `POST /api/observation/overlay-open` with its expected report hash. New predictions use `POST /api/observation-overlay/predict` and reopen through `/api/observation-overlay/prediction-open`. Import and explicit source association keep the measured `afp-observation-overlay-v1` contract. Prediction rows are joined by `row_id` only after their `source_ref` run ID and hash match the measured artifact. Failure leaves the Field and original measurements available and explains the missing prediction. Opening a saved hypothesis does not establish that it matches the current draft. [Field measurement contracts](observation-v08.md) define the original import/binding evidence semantics; the new prediction contract is described below.
 
 A design reference contains `{run_id, stage_id, plan_sha256}`; checkpoints identify `{run_id, stage_id}` with an optional label. No arbitrary filesystem path is accepted. The session module validates data and derives editing state through `decodeField`; it does not fetch artifacts, run calculations, trust report objects or restore the undo stack.
 
 To reconnect a current evaluation, the browser calls `POST /api/network-plan/restore` with the saved run ID and opaque server-generated `plan_sha256`. The server verifies the stored report fingerprint and its saved Field/profile inputs without DEM access or a new evaluation. The browser additionally requires the restored input key to match the workspace's current projection before accepting the result. Comparison stages use the existing `design` resume action and verified stage chain; the saved plan fingerprint is checked before reconnecting the reference. Browser freshness keys and server canonical hashes serve different purposes: JavaScript does not recompute a canonical plan hash from parsed floating-point values. Display-name edits do not rewrite report hashes. When references are missing or invalid, editable equipment and conditions remain available while those results remain unconfirmed.
 
-File import dispatch distinguishes workspace, legacy Field, design workflow and network result schemas. A workflow reopens its saved original inputs and stages through the existing server path. A standalone `afp-network-plan-v1` import is an explicitly historical read-only preview; it does not replace `cfg`, imply current evaluation or silently adopt equipment. The workspace is therefore portable as editing input, but its references still require the matching local result directory; full result and timeline exports retain their existing replay formats.
+File import dispatch distinguishes workspace, versioned/bare legacy Field, design workflow and supported network-result schemas. A workflow reopens its saved original inputs and stages through the existing server path. A standalone `afp-network-plan-v1` or `afp-network-plan-v2` import is an explicitly historical read-only preview; it does not replace `cfg`, imply current evaluation or silently adopt equipment. The workspace is therefore portable as editing input, but its references still require the matching local result directory; full result and timeline exports retain their existing replay formats.
 
 `planner_comparison.js` renders representative cards from the stored temporal stage and sends explicit actions through `AFPNetwork`. It does not compute new candidates or infer missing metrics. Labels for a shared representative are merged, equipment changes are compared with current-plan IDs, and routes/conditions remain inspectable. The detailed six-stage workflow remains the source of comparison choices and full candidate tables.
 
@@ -181,19 +204,77 @@ The return value denotes host queue admission only. A UART write and RF transmis
 
 NodeSession receives only its own commands. Each Recorder writes a schema-1 JSONL stream: experiment/stream ID, mode, source, node ID, event sequence, local microseconds, event and fields. Manifest descriptors declare counts and completeness, with optional clock mapping. Collector derives host delivery/ACK metrics from sufficient local records and RF metrics only from available complete field records; missing data must remain unknown. RTT uses the source's local monotonic clock. A mapping aligns timestamps for observation, not protocol synchronization. See [v0.3 trace contract](history/README-v0.3.md#ログ契約trace-schema-1).
 
-## Geography and radio predictions
+## Geography, environment and propagation
 
-The geographic JSON separates map viewport, local-plane origin and actual nodes. `terrain.prepare()` freezes DEM-derived profiles and provenance. The link model uses a local equirectangular approximation, effective Earth radius 4/3, FSPL, a single dominant knife edge, fixed additional loss and a sensitivity threshold. In dB units:
+Map viewport, local-plane origin and physical equipment remain separate Field inputs. All supported models use horizontal distance in the existing local equirectangular projection, an effective Earth radius of 4/3, FSPL and the selected diffraction engine (single dominant knife edge or Delta-Bullington). They are planning approximations, not a 3D ray tracer or a probability-of-delivery model. Physical antenna altitude is always `DEM ground + antenna_m`; a DSM never raises an antenna automatically to a roof or canopy.
 
-`predicted RSSI = TX power + total antenna gain - FSPL - diffraction loss - extra loss`
+### Environment and model inputs
 
-It does not model buildings, trees, weather, multipath, capture, radio noise or probabilistic delivery. The virtual field uses the predicted threshold to choose candidate receivers, then models overlapping transmissions and half duplex. It cannot infer interference from below-threshold signals. The default assumptions (e.g. 923 MHz, 13 dBm, -120 dBm threshold, 15 dB extra loss for the Akeno sample) are experimental inputs, not a radio configuration or legal approval.
+`data.environment` has schema `afp-environment-v1`. `ground` is `{kind: "gsi_dem"}` or `{kind: "registered_dem", dataset_id, revision_sha256}`. `surface` is null or `{kind: "dataset_surface"}`, meaning the surface files in the same registered revision. A surface requires registered ground, but DEM and DSM files may have different providers, grids, resolution, horizontal CRS and survey dates. The importer requires justified vertical units/reference alignment and retains individual source evidence; regional names do not establish alignment. See [registered environment data](environment-data.md) for import, immutable registration, sampling and data-quality contracts.
 
-Coverage v0.7 validates a one-node or multi-node field, generates grid centers within a circle, invokes the same path model, and stores `afp-coverage-v1` results. The base center is unknown (zero separation). Off-grid cells are null, missing elevation is unknown, and corrupt tiles/network failures stop the run. Profiles are regenerated from saved inputs with cache-only DEM reads and compared against saved predictions and tile hashes. Each cell is a point estimate, not a promise over its entire area. Limits after the 2026-12-02 wide-area update: 15 km radius, 50–500 m spacing, 10,000 cells and 4 million profile samples. Physical sources remain within ±15 km per axis of the field origin; virtual coverage receivers may extend beyond that boundary, up to ±30 km per axis. The shared projection and path model are unchanged. The UI offers a subset of valid ranges. Pairwise experiments require 2–20 nodes.
+`sites` maps physical node IDs, as strings, to `{clutter: ...}`. `receiver_clutter` supplies the common terminal assumption for virtual coverage receivers and mobile measured points. Each clutter object has `type`, `reference_height_m`, `street_width_m`, `basis` and `note`. Types are `WATER_SEA`, `OPEN_RURAL`, `SUBURBAN`, `URBAN`, `TREES_FOREST` and `DENSE_URBAN`. Representative height and street width are scenario inputs; they are not extracted from photographs or inferred from DSM in this implementation. A station's recorded context remains attached to its ID through movement and undo; physical deletion removes its context. Changing the model retains unused surface/clutter settings as editable drafts. Switching to GSI clears a registered surface selection.
 
-Multi-radio coverage uses `radio_coverage.compare()` and explicit `plan.radio_profile` snapshots without mutating the legacy geography or E220 observation state. `radio_planner_api.py` exposes the bundled profile catalog and local comparison/point-inspection routes under the existing Host/Origin/token and run-lock checks. The browser uses an independent display layer and the same `afp-radio-comparison-v1` schema as the CLI; an imported report is a local, untrusted prediction, not an authenticated measurement. The point endpoint validates bounded geometry, recomputes one cell using cache-only DEM and compares its values and tile provenance before returning the terrain profile. See [network planning](network-planning.md) for the API and interpretation.
+`data.propagation` has schema `afp-propagation-v1`, `model_id`, `extra_loss_policy`, `surface_sampling`, optional `diffraction_engine` and, for the obstacle-aware model, `obstacle_profile`. The supported sampling configuration is `{algorithm: "native-cell-entry-mid-exit-v1", curve_tolerance_cells: 0.1, max_transform_depth: 24}`. Unknown models, schemas and unsupported algorithms are rejected. The four model IDs have distinct numerical meanings:
 
-Network Planning uses `network_plan.evaluate()` for both the CLI and local Planner. `network_planner_api.py` validates the candidate layout before DEM access, saves the editable Field snapshot separately from the `afp-network-plan-v1` report, and restores individual sections by validated run ID and link identity, checking frozen predictions and cached tile provenance. `network_planner.js` reuses Field geometry and the map, with a distinct role and route overlay. `network_flow.evaluate()` accounts for a selected route per source on the frozen report, preserving directed/profile-specific link totals and per-node payload conservation; the local flow endpoint and CLI reuse that function without DEM access. It does not change the AFP packet simulator, E220 observation importer or Multi-Radio Coverage calculations. See [network planning](network-planning.md) for the contracts and limits.
+| Model ID | Base calculation | Additional environment effect |
+| --- | --- | --- |
+| `fspl-dominant-knife-edge-v1` | FSPL and terrain diffraction between actual antenna positions | No building or vegetation geometry; configured extra loss follows its explicit policy when present. |
+| `surface-dominant-knife-edge-v1` | FSPL and selected diffraction against registered DSM samples between actual antenna positions | DSM upper surface replaces the obstruction profile; P.2108 is not added. |
+| `terrain-p2108-height-v1` | FSPL and terrain diffraction between reference positions at `max(actual height, representative clutter height)` above each endpoint's ground | NTIA P.2108 height-gain terminal correction for each end; DSM is not sampled or added. |
+| `obstacle-aware-hybrid-v1` | FSPL and ground diffraction between actual endpoints | DSM occupied length and optional classification determine assumed hard diffraction increment, soft attenuation and terminal building loss. |
+
+The model IDs retain their historical names; the independent `diffraction_engine` selects the implementation. Missing engine means `single-dominant-knife-edge-v1` (legacy). New GUI Fields explicitly choose `p526-16-delta-bullington-land-v1`, an independent P.526-16 Annex 1 §§3.1.1, 3.2 and 4.5 implementation with 4/3 effective Earth radius, uniform land assumptions (relative permittivity 15, conductivity 0.001 S/m, vertical polarization). It uses the maximum interior height at duplicate profile distances and bare ground at the endpoints. This is not ITU certification or site calibration. Saved sections may compare engines without changing the original result.
+
+`environment.classification_layers` optionally pins immutable `{layer_id, revision_sha256}` references. They are consulted only by the obstacle-aware model. Classification evidence is not material identification; unclassified obstacles retain the selected Generic or explicit research hypothesis. See [environment data](environment-data.md#obstacle-classification) for data sources and limits.
+
+For P.2108, the physical terrain line of sight is still calculated at the actual antenna heights. A raised reference ray is a base-loss convention, not a proposed installation and not proof that the physical path has line of sight. `physical_geometry` and `reference_geometry` make that distinction explicit. This implementation uses only the height-gain terminal model over its validated 30–3000 MHz domain, with required endpoint contexts. It does not mix in other P.2108 models. The [NTIA Python wrapper](https://github.com/NTIA/p2108-python), `proplib-p2108==1.1.0`, with its [native reference implementation](https://github.com/NTIA/p2108) is loaded only when needed; unavailable or mismatched native dependencies make that model unavailable, with no substitute formula. Provenance records the package, native library version and binary SHA-256. Native tests in [test_clutter_p2108.py](../tests/test_clutter_p2108.py) compare official vectors and separately check the degree-angle formula: the repository Wiki's old 8.769394 dB example is inconsistent with the verified native result, 25.539197259959444 dB for 1 GHz, 1.5 m height, 27 m street width and 20 m dense-urban reference height. That verification establishes implementation behaviour, not field accuracy or successful operation on every OS.
+
+### Extra loss and evidence
+
+In dB units, the common accounting is:
+
+`total loss = FSPL + base diffraction + TX terminal clutter + RX terminal clutter + hard increment + soft attenuation + terminal building loss + effective extra loss`
+
+Only the terms belonging to the selected model are applied; the P.2108 and DSM obstacle terms are not stacked.
+
+`predicted RSSI = TX power + total antenna gain - total loss`
+
+A nonzero legacy `extra_loss_db` can already contain an assumed clutter allowance. Non-terrain models therefore require an explicit decision for active nonzero profiles at the engine boundary. New GUI environment-aware evaluations record omission of an unspecified allowance automatically; existing raw Field/CLI semantics and previously saved results are retained. `extra_loss_policy[profile_id]` contains `settings` (the five exact numeric RF settings), `action` (`retain` or `omit`), `basis` (`non_clutter` or `unspecified`) and `note`. Retention requires `non_clutter` and a nonempty explanation, such as a separately estimated feeder loss. Omission sets only the calculation's effective extra loss to zero. The configured profile is preserved. A change to any captured setting invalidates the decision; the GUI can renew an omission, but a stale retain decision requires review. Zero configured extra loss needs none. The single-profile geography path uses ID `__default__`. A same-condition model comparison applies the same reviewed decisions to each model.
+
+`afp-link-prediction-v2` retains the compact `profile` array `[distance_m, obstruction_with_bulge_m, actual_ray_m, fresnel_radius_m]` and adds `ground_profile`, nullable `surface_profile` and nullable `reference_profile`. `physical_geometry` describes actual endpoints and their line of sight/Fresnel clearance; only P.2108 has a separate `reference_geometry`. `los` and `los_basis` refer to physical geometry, not the raised ray. `loss_breakdown` contains `fspl_db`, `base_diffraction_db`, `clutter_tx_db`, `clutter_rx_db`, applicable `hard_increment_db`, `soft_db`, `terminal_building_db`, `configured_extra_loss_db`, `extra_loss_db` and `total_loss_db`. Point/section inspection includes detailed provenance; grid cells keep summary geometry, quality flags and loss components without duplicating full profiles. The UI draws the actual ray as a solid line and the P.2108 reference ray as a dashed line.
+
+Required missing ground/surface samples, inconsistent DEM/DSM heights and an antenna below the DSM upper surface are unknown predictions with explicit reasons, not zero loss or a failed connection. The DSM cannot distinguish open space below a roof, bridge or canopy. Global dependency, missing registered revision, changed file hash, unsupported configuration and computation-budget failures stop the relevant calculation; they are not converted into thousands of fictitious missing cells. NoData is never replaced with a different source or zero elevation. Numerical resolution is not measurement accuracy, and neither these models nor their extra-loss choices infer weather, multipath, material penetration, noise or probabilistic delivery.
+
+### Runs, reports and inspection
+
+Coverage, radio comparison and network planning share `planning_environment` / `propagation.evaluate_link()`. Environment-aware results use `afp-coverage-v2`, `afp-radio-comparison-v2` and `afp-network-plan-v2`. Supported v1 result readers remain for existing artifacts and baseline fixtures; unknown schema versions are rejected. The existing report shape is retained, with normalized `plan.environment` and `plan.propagation` plus:
+
+| Member | Meaning |
+| --- | --- |
+| `created_by` | Producer identity/version. |
+| `request_snapshot` | Versioned input `field_document` and calculation options. |
+| `environment_snapshot` | `afp-environment-snapshot-v1`: normalized `config`, `config_sha256` and resolved provider/data revision evidence. |
+| `propagation_snapshot` | `afp-propagation-snapshot-v1`: normalized model config/hash, Earth/distance/diffraction assumptions and applicable native-library identity. |
+| `execution_metrics` | Geometry and radio-evaluation work, including evaluated pairs. |
+| `source_kind` | `gsi_dem`, `registered_raster` or explicitly synthetic test data. |
+
+Saved summary maps and frozen graphs can be opened without the optional dependencies or original rasters. Recomputing a section requires the same supported model implementation and matching environment provenance. GSI inspection uses cache-only tiles; registered inspection verifies the saved revision. An unavailable or changed dependency/data revision asks for a new evaluation rather than presenting a newly calculated section as the old prediction. Radio point inspection passes the original `request_snapshot.field_document`, preserving all site-context references instead of reconstructing a one-node Field. A local report is not an authenticated measurement.
+
+Coverage supports a 15 km radius, 50–500 m spacing, 10,000 cells, four million environment samples and twelve million profile evaluations per run. Native DSM sampling does not coarsen silently when a budget is exceeded. The UI begins with a modest 1 km/100 m DSM grid. Physical sources remain within ±15 km per axis of the origin; virtual coverage receivers may extend to ±30 km. Each cell is one point estimate. Off-grid positions are null and separation under one metre is unknown. Pairwise network planning requires 2–20 nodes. Refer to [network planning](network-planning.md) for radio/profile/route limits.
+
+`GET /api/environment/capabilities` describes supported formats and available models without loading elevation files. `GET /api/environment/datasets` lists public registered metadata and revisions without exposing source paths. `POST /api/environment/compare` takes `{config, target, coverage?, profiles, models}`, where target is `coverage` or `network`; it evaluates separate model contexts with common placement, ground, radio, diffraction-engine and extra-loss conditions. Registered raster resources and exact ordered point batches may be shared only within this request; model budgets and results remain separate. `afp-model-comparison-v1` returns one result per requested model with state `complete` and its full report, or `unavailable` and a reason. The UI retains all four columns, supports individual saved-result views and downloads, and saves/reopens the comparison JSON separately. A comparison is not an automatic choice of the most accurate model.
+
+### Measured points and downstream calculations
+
+`POST /api/observation-overlay/predict` takes `{run_id, report_sha256, config, source_id, antenna_m, profiles}`. The IDs/hash identify an existing measured overlay; they do not permit an arbitrary path. It writes a separate `afp-observation-predictions-v2` artifact with `source_ref`, stable `row_id` prediction rows, `prediction_context`, environment/model snapshots, metrics and summary. A prediction is numeric with loss/geometry evidence, or unknown with a reason. It never rewrites the measured rows. The initial power assumption is explicitly `symmetric_profile_tx`; separate measured uplink/downlink records are preserved, and residuals are reported only when the associated source matches the measurement. `/api/observation-overlay/prediction-open` verifies the prediction hash before reopening it. Neither import nor model switching automatically recalibrates profiles.
+
+A frozen v2 network report feeds the existing flow, capacity, temporal, optimization and design contracts. Their schema families remain v1 because they consume a frozen graph rather than recalculate radio propagation. Their canonical parent fingerprint includes the v2 report, snapshots and data identity. Changing the model, revision, endpoint geometry or effective RF assumptions invalidates that ancestor and all downstream current results. Restoring a graph and its descendants uses the exact saved hash; it does not normalize or migrate the parent before hashing. Design subset/adoption preserves environment/model provenance and Field configuration. A frozen result can be inspected without native dependencies, while a fresh network evaluation must pass the dependency gate.
+
+Legacy `terrain.prepare()` and the standalone LoRa observation/packet experiment retain their baseline scope. They reject unsupported environment selections instead of quietly calculating with GSI terrain alone; the UI directs new-model observations to **実測を重ねる**. Packet engine collision and half-duplex assumptions are unchanged. It still cannot infer interference from below-threshold signals. Sample RF settings are experimental inputs, not device programming or legal approval.
+
+### Local API boundary
+
+All calculation, restore and prediction routes retain loopback Host/Origin/token checks, bounded payloads and run ownership. Browser requests identify registered datasets by ID and revision only; file discovery and import occur through the local CLI described in [environment data](environment-data.md). Dataset metadata listing omits filesystem paths. Saved artifacts are referenced through validated run IDs and hashes, and malformed/unsupported documents fail before execution. Release of a run lock follows calculation completion and precedes sending the response, allowing the browser's next dependent request without treating a late response as current.
 
 ## Field Survey firmware v0.1
 

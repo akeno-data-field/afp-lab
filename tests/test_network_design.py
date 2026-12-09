@@ -133,7 +133,7 @@ class TestNetworkDesign(unittest.TestCase):
             self.assertEqual(recovered['stages'],[c,a,t]);self.assertEqual(recovered['report'],base['report'])
             chosen=t['artifact']['representatives'][0]['id'];row=next(r for r in t['artifact']['rows'] if r['id']==chosen)
             adopted=post('adopt',stage_id=t['stage_id'],candidate_id=chosen)
-            self.assertNotIn(4,[n['id'] for n in adopted['field']['network']['nodes']])
+            self.assertNotIn(4,[n['id'] for n in adopted['field']['data']['network']['nodes']])
             self.assertEqual(adopted['assignment']['plan_sha256'],fingerprint(adopted['report']))
             replay=handle(s,'/api/network-plan/temporal',dict(run_id=adopted['run_id'],selections=adopted['assignment']['selections'],model=adopted['model'],settings=adopted['settings']))
             self.assertEqual(replay['summary']['delay']['max_s'],row['metrics']['max_delay_s'])

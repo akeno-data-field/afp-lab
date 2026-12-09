@@ -3,16 +3,20 @@ import argparse
 import json
 from pathlib import Path
 
-from .coverage import plan, compute
-from .field_config import load_field
+from .coverage import plan, compute, endpoint, link, cell_values, missing_data
+from .field_config import load_field, check_field
 from .providers import create_dem, provider_ids
 from .radio_profiles import validate_profile
+from .formats import producer
+from .coverage_diagnostics import summarize
+from . import planning_environment as environment
 
 MAX_PROFILES = 8
 
 
 def requests(raw, request, profiles):
     """Validate every comparison before accessing elevation data."""
+    raw = check_field(raw)
     if not isinstance(profiles, list) or not 1 <= len(profiles) <= MAX_PROFILES:
         raise ValueError(f'Expected 1..{MAX_PROFILES} radio profiles')
     if not isinstance(request, dict) or 'radio_profile' in request or 'directional_power' in request:
@@ -26,12 +30,87 @@ def requests(raw, request, profiles):
     return result
 
 
-def compare(raw, request, profiles, dem, source_kind='gsi_dem', progress=None):
+def compare(raw, request, profiles, dem, source_kind='gsi_dem', progress=None, *, dataset_store=None):
     """Use identical geometry, model and DEM provider for each radio hypothesis."""
+    raw = check_field(raw)
+    if source_kind not in environment.SOURCE_KINDS:
+        raise ValueError('Invalid terrain source')
+    if environment.configured(raw):
+        return compare_environment(raw, request, profiles, dem, source_kind, progress, dataset_store)
+    validated = requests(raw, request, profiles)
+    if hasattr(progress, 'phase'):
+        total = sum(plan(raw, req)['cell_count'] for req in validated)
+        offset = 0
+        reports = []
+        for req in validated:
+            def update(done, count):
+                progress(offset+done, total)
+            update.phase = progress.phase  # opt into per-cell checks
+            reports.append(compute(raw, req, dem, source_kind, update))
+            offset += reports[-1]['plan']['cell_count']
+        return dict(schema='afp-radio-comparison-v1',
+                    interpretation='Deterministic link-budget predictions, not measured delivery probabilities.', results=reports)
     return dict(schema='afp-radio-comparison-v1',
                 interpretation='Deterministic link-budget predictions, not measured delivery probabilities.',
                 results=[compute(raw, req, dem, source_kind, progress)
-                         for req in requests(raw, request, profiles)])
+                         for req in validated])
+
+
+def compare_environment(raw, request, profiles, dem, source_kind, progress, store):
+    """Evaluate radios at each cell while its native geometry is still cached."""
+    validated = requests(raw, request, profiles)
+    plans = [plan(raw, req) for req in validated]
+    for p in plans:
+        environment.preflight_plan(p, receiver=True)
+    with environment.resolved(raw, dem, store) as context:
+        return _compare_resolved(raw, validated, plans, context, source_kind, progress)
+
+
+def _compare_resolved(raw, validated, plans, dem, source_kind, progress):
+    kind = environment.actual_source(dem, source_kind)
+    results, metrics = [], []
+    for p in plans:
+        results.append(dict(schema='afp-coverage-v2', source_kind=kind, plan=p,
+            cells=[[None for _ in range(p['size'])] for _ in range(p['size'])],
+            summary=dict(known=0, unknown=0, reachable=0, stable=0), tiles={}, attribution=''))
+        metrics.append(dict(profile_evaluations=0, pairs=[]))
+    done = 0
+    for row in range(plans[0]['size']):
+        for col in range(plans[0]['size']):
+            b = endpoint(plans[0], row, col)
+            if b is None:
+                continue
+            for p, report, work in zip(plans, results, metrics):
+                if row == p['center_index'] and col == p['center_index']:
+                    report['cells'][row][col] = {'unknown': 'source_location'}
+                    report['summary']['unknown'] += 1
+                    continue
+                try:
+                    value = link(p, b, dem)
+                except ValueError as exc:
+                    if not missing_data(exc):
+                        raise
+                    report['cells'][row][col] = {'unknown': environment.unknown_reason(exc) or 'dem_unavailable'}
+                    report['summary']['unknown'] += 1
+                else:
+                    report['cells'][row][col] = cell_values(p, value)
+                    summary = report['summary']
+                    summary['known'] += 1
+                    summary['reachable'] += value['reachable']
+                    summary['stable'] += value['margin_db'] >= p['stable_margin_db']
+                    environment.account(work, value, p['source']['id'], b['id'], p['radio_profile']['id'])
+            if sum(m['profile_evaluations'] for m in metrics) > environment.MAX_RADIO_EVALUATIONS:
+                raise ValueError('computation_limit: radio comparison exceeds 12 million evaluations')
+            done += 1
+            if progress and (hasattr(progress,'phase') or done % 250 == 0 or done == plans[0]['cell_count']):
+                progress(done, plans[0]['cell_count'])
+    for report, req, work in zip(results, validated, metrics):
+        report['tiles'] = dict(getattr(dem, 'provenance', {}))
+        report['diagnostics'] = summarize(report['cells'])
+        environment.decorate(report, raw, req, dem, work)
+    return dict(schema='afp-radio-comparison-v2', created_by=producer(),
+                interpretation='Same environment and physical sites; model predictions, not measured delivery probabilities.',
+                results=results)
 
 
 def main(argv=None):
@@ -45,6 +124,7 @@ def main(argv=None):
     p.add_argument('--stable-margin-db', type=float, default=10)
     p.add_argument('--cache', type=Path, default=Path('dem-cache'))
     p.add_argument('--offline', action='store_true')
+    p.add_argument('--environment-store',type=Path,default=environment.DEFAULT_STORE)
     p.add_argument('--out', required=True, type=Path)
     a = p.parse_args(argv)
     try:
@@ -55,8 +135,12 @@ def main(argv=None):
         requests(raw, request, profiles)
         if a.out.exists():
             raise ValueError('Output already exists; choose a new file')
-        dem = create_dem(provider_ids(raw)[1], a.cache, a.offline)
-        report = compare(raw, request, profiles, dem)
+        dem = (environment.get_environment(raw,a.cache,a.offline,store=a.environment_store)
+               if environment.configured(raw) else create_dem(provider_ids(raw)[1], a.cache, a.offline))
+        try:
+            report = compare(raw, request, profiles, dem, dataset_store=a.environment_store)
+        finally:
+            environment.close(dem)
         a.out.parent.mkdir(parents=True, exist_ok=True)
         with a.out.open('x', encoding='utf-8') as f:
             json.dump(report, f, ensure_ascii=False, allow_nan=False, indent=2)

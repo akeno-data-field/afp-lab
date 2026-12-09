@@ -68,10 +68,24 @@ def subset_report(report, installed):
     links=[copy.deepcopy(l) for l in report['links'] if {l['a'],l['b']}<=active]
     demands=evaluate_routes(plan,links)
     states=('predicted_feasible','unknown','below_margin','no_compatible_route')
-    return dict(report,plan=plan,links=links,demands=demands,
+    result = dict(report,plan=plan,links=links,demands=demands,
                 summary=dict(demand_count=len(demands),link_count=len(links),
                              **{s:sum(d['state']==s for d in demands) for s in states}),
                 interpretation=dict(report['interpretation'],subset='Reused frozen superset links and DEM provenance; routes recomputed on installed nodes.'))
+    if 'execution_metrics' in report:
+        metrics = copy.deepcopy(report['execution_metrics'])
+        metrics['pairs'] = [p for p in metrics.get('pairs', []) if {p['a'],p['b']} <= active]
+        metrics['profile_evaluations'] = sum(p['sample_count'] for p in metrics['pairs'])
+        unique = {}
+        for pair in metrics['pairs']:
+            unique.setdefault((pair['a'], pair['b']), pair['sample_count'])
+        metrics['geometry_samples'] = sum(unique.values())
+        result['execution_metrics'] = metrics
+        snapshot = copy.deepcopy(report['request_snapshot'])
+        field = snapshot['field_document']['data']
+        field['network']['nodes'] = [n for n in field['network']['nodes'] if n['id'] in active]
+        result['request_snapshot'] = snapshot
+    return result
 
 
 def connectivity(report, optional, max_sites):

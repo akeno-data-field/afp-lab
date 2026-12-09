@@ -86,7 +86,9 @@ class TestPlannerLock(unittest.TestCase):
             stack.enter_context(patch.object(planner.Handler, '_json', observe_response))
             routes = [(planner.OBS_ROUTES[0], 'handle_observation'),
                       (planner.RADIO_ROUTES[0], 'handle_radio_comparison'),
-                      (planner.NETWORK_ROUTES[0], 'handle_network_plan')]
+                      (planner.NETWORK_ROUTES[0], 'handle_network_plan'),
+                      (planner.ENVIRONMENT_ROUTES[0], 'handle_environment'),
+                      (planner.PREDICTION_ROUTES[0], 'handle_prediction')]
             if getattr(planner, 'OVERLAY_ROUTES', ()):
                 routes.append((planner.OVERLAY_ROUTES[0], 'handle_survey_overlay'))
             for route, name in routes:
@@ -109,7 +111,8 @@ class TestPlannerLock(unittest.TestCase):
                     self.assertEqual(sent[-1], (200, False))
                     self.assertTrue(computed[-1])
             # Legacy coverage, profile inspection and layout use the same lock.
-            status, coverage = self.post(server, '/api/coverage', {'config': {}, 'coverage': {}})
+            field = dict(geography=dict(origin_lat=35,origin_lon=138),nodes=[],messages=[])
+            status, coverage = self.post(server, '/api/coverage', {'config': field, 'coverage': {}})
             self.assertEqual(status, 200)
             self.assertEqual(sent[-1], (200, False))
             self.assertTrue(computed[-1])
@@ -117,7 +120,7 @@ class TestPlannerLock(unittest.TestCase):
                                        {'run_id': coverage['run_id'], 'row': 0, 'col': 0})[0], 200)
             self.assertEqual(sent[-1], (200, False))
             self.assertTrue(computed[-1])
-            self.assertEqual(self.post(server, '/api/run', {'config': {}})[0], 200)
+            self.assertEqual(self.post(server, '/api/run', {'config': field})[0], 200)
             self.assertEqual(sent[-1], (200, False))
             self.assertTrue(computed[-1])
             self.assertEqual(len(computed), len(routes)+3)

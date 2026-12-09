@@ -10,29 +10,33 @@ AFP Lab (AKENO Field Protocol Lab) is an open experimental platform to help indi
 
 The Akeno Data Experimental Field in Hokuto, Yamanashi, Japan serves as our real-world reference field. We study methods that are independent of a particular region or radio technology, using existing technologies where suitable and researching new ones where needed.
 
-![AFP Map Planner — equipment placement, selected-device settings and connectivity check](docs/images/map-planner-workspace.png)
+![Predicted radio coverage around Tatsuno Castle, Hyogo, using terrain and Delta-Bullington diffraction](docs/images/coverage-tatsuno.png)
 
-*Screen example using the public sample layout. Locations do not represent installed equipment; evaluation results are predictions, not measurements. Background map: Geospatial Information Authority of Japan (GSI). The UI is mainly Japanese.*
+*Explore radio coverage: a hypothetical station near Tatsuno Castle, Japan. The terrain-only prediction illustrates how hills shape the expected coverage. Green indicates a receive margin of at least 10 dB, yellow a nonnegative margin below 10 dB, and red a negative margin. This is a prediction, not a measurement. Background map and processed elevation tiles: Geospatial Information Authority of Japan (GSI).*
 
 ## Quick start
 
-You need Python 3.10+ and a browser. No additional packages, Node.js or radio hardware are needed. Run from the repository root (use `python3` if appropriate).
+Python 3.10+ and a browser are enough for basic terrain prediction in Japan. No Node.js, additional Python packages or radio hardware are needed. Clone or download the repository and run from its root (`python3` if appropriate):
 
 ```sh
-python -m afp_lab.planner --config configs/network_planning/example-field.json --open
+git clone https://github.com/akeno-data-field/afp-lab.git
+cd afp-lab
+python -m afp_lab.planner --config configs/geography/tatsuno-coverage.json --open
 ```
 
-Open the [sample layout](configs/network_planning/example-field.json) and try this workflow:
+Start with a hypothetical fixed station near Tatsuno Castle (Hyogo):
 
-1. **Place and select** — Select equipment on the map to set its role, radio profiles, height and data demand. Add or move equipment in the same view.
-2. **Check** — Press **配置を確認** (Check placement) to evaluate paths from data sources to collectors. Select any problem equipment and revise it in place.
-3. **Compare and keep** — When needed, use **案を比べる** (Compare plans) to evaluate alternatives, preview them on the map and adopt one. **作業を保存** (Save workspace) lets you resume later.
+1. Select N1 on the map and **この機器から届く範囲を見る** (Coverage).
+2. Choose LoRa, ESP-NOW or ESP-NOW LR. For a small first trial enter a 500 m radius, 100 m grid spacing and 1 m receiver height. Press **この方式の範囲を計算**.
+3. Select a predicted point to inspect the terrain and receive margin. Change the antenna height and calculate again. These are predictions, not measured coverage.
 
-**For a single test station**, add **＋ 測定・設置地点**, open its coverage view, and use **実測を重ねる** to place Field Survey ZIP measurements over LoRa, ESP-NOW or LR predictions. Network roles, data demand and a registered mobile node are not required.
+Use **新規フィールド** (New field), move the map to your own area and add **＋ 測定・設置地点** (Test / installation site). The first station sets the local calculation origin. New fields start with terrain only, Delta-Bullington diffraction and zero additional loss. Use **作業を保存** (Save workspace) to resume later.
 
-If the browser does not open, visit <http://127.0.0.1:8765/>. Stop with `Ctrl+C`. Internet access is required for uncached background map and elevation data.
+The [Akeno coverage example](configs/geography/akeno-coverage.json) is another hypothetical single station; the [network example](configs/network_planning/example-field.json) shows multiple data sources and a collector. Open either with **作業を開く** or `--config`. Both coverage examples use GSI, not privately registered DSM data. The examples do not represent actual equipment.
 
-→ [User guide](docs/usage.md) — basic workflow, purpose-specific tools, saving and reopening, and CLI
+If the browser does not open, visit <http://127.0.0.1:8765/>. Stop with `Ctrl+C`. Uncached GSI maps and elevation data require internet access. The UI is primarily Japanese.
+
+**When more environmental detail is needed:** start with terrain, add P.2108 terminal-environment assumptions, or register DEM/DSM data for surface and obstacle-aware models. Install optional dependencies as described in [environment data](docs/environment-data.md); the [Environment Data Explorer](docs/environment-explorer.md) includes Yamanashi and Hyogo source profiles. Four-model comparison is a research tool, not an accuracy ranking. [User guide](docs/usage.md) covers model choice, network planning, measured overlays and saving results.
 
 ## Tools for the question at hand
 
@@ -44,9 +48,24 @@ Work with the map and your equipment, opening evaluation tools only when needed.
 | Can the data reach a collector? | **配置を確認 / 経路・接続を調べる** (Check placement / inspect paths) — direct and relayed routes, link margins and terrain sections. |
 | Can the network carry the combined data? | **通信量・容量を確認 / 時間の評価へ** (Capacity / time evaluation) — incoming and outgoing flow, radio load, queues and delay. |
 | Which layout should we adopt? | **案を比べる** (Compare plans) — narrow equipment, route and operational alternatives in stages; preview and adopt evaluated representative plans. |
-| Do actual links match predictions? | **実測を重ねる** — import mixed Field Survey v1/v2/v3 ZIPs, select a session and radio, overlay measured points, and explicitly evaluate the actual positions. Detailed legacy LoRa loss analysis remains in the research tools. Standalone ATOM ESP-NOW CSV analysis is a [separate tool](docs/espnow-survey.md). |
+| How much does the environment assumption change the result? | **同じ条件で4モデルを比較** — compare terrain, P.2108, strict DSM and obstacle-aware hypotheses. Inspect the actual ray, reference ray and loss breakdown. |
+| Do actual links match predictions? | **実測を重ねる** — import mixed Field Survey v1/v2/v3 ZIPs, select a session and radio, overlay measured points, and explicitly evaluate the actual positions. New predictions are saved separately from the measurements. Detailed legacy LoRa loss analysis remains in the research tools. Standalone ATOM ESP-NOW CSV analysis is a [separate tool](docs/espnow-survey.md). |
 
-Evaluation inputs and results remain local and can be reproduced or inspected through JSON and CLI interfaces. Plan comparison presents trade-offs for human decisions, rather than choosing a single opaque optimum. See [network planning and optimization](docs/network-planning.md).
+Evaluation inputs and results remain local and can be inspected through JSON and CLI interfaces. Saved results record the selected model and data revision; recomputation requires matching data and implementation. Current Field exports identify `afp-field` schema version 2, and workspace exports use `afp-planner-workspace-v2`; readers reject unsupported versions. Plan comparison presents trade-offs for human decisions. See [network planning and optimization](docs/network-planning.md).
+
+### Design your network
+
+![Illustrative multi-radio sensor network with source-to-collector routes and data flow](docs/images/map-planner-workspace.png)
+
+*An illustrative network in Akeno: equipment placement, radio profiles, routing and modeled data flow. Locations do not represent installed equipment. Background map and processed elevation tiles: GSI.*
+
+### Learn from field measurements
+
+![LoRa field measurements overlaid on predicted coverage in Akeno, with point prediction and RSSI difference](docs/images/field-survey-overlay.png)
+
+*An Akeno Field Survey example: measured successes and nonresponses along a bicycle survey route, overlaid on predicted coverage. The selected point shows a separate point prediction, measured RSSI and their difference under the recorded assumptions. These differences guide further investigation; they do not establish model accuracy or identify the cause of loss. Background map and processed elevation tiles: GSI.*
+
+For more detailed terrain and obstacle analysis, see the [DEM/DSM and diffraction example](docs/environment-data.md#example-tatsuno-dsm-and-diffraction).
 
 ## Research and field validation
 
@@ -70,7 +89,7 @@ Compare ACKs, collisions and transmission timing across eight bundled scenarios.
 
 ### Current limitations
 
-- Connectivity predictions based on terrain and radio profiles are not calibrated against field measurements. Capacity and timing evaluations are modeled outcomes, not guarantees of reliable delivery.
+- Terrain, P.2108, strict DSM and obstacle-aware predictions are not calibrated against field measurements. DSM represents an upper surface; P.2108 uses representative terminal context. Obstacle classes and their assumed losses are research hypotheses, not identification of materials or a full 3D reflection/penetration model. Missing or ambiguous environment data remains unknown. Capacity and timing evaluations are modeled outcomes, not guarantees of reliable delivery.
 - AFP's E220-JP Field Survey firmware is a prototype. See [validation evidence](docs/validation.md) and the [firmware guide](firmware/README.md) for what has been verified. Dynamic routes, authenticated encryption, distributed time synchronization and regulatory compliance checking are not implemented. Do not rely on this software for safety-critical communication.
 - Different radio technologies do not necessarily interoperate directly. See the [physical implementation plan](docs/physical-implementation.md) for equipment and bridging assumptions.
 
@@ -79,6 +98,7 @@ Compare ACKs, collisions and transmission timing across eight bundled scenarios.
 | Document | Content |
 | --- | --- |
 | [User guide](docs/usage.md) · [Network planning](docs/network-planning.md) | UI, CLI, model assumptions, AI-friendly inputs and outputs |
+| [Registered environment data](docs/environment-data.md) · [Environment Data Explorer](docs/environment-explorer.md) | Region-independent DEM/DSM registration, height references, sampling and optional dependencies |
 | [Architecture](docs/architecture.md) · [Design evolution (EN)](docs/design-evolution.md) / [JA](docs/design-evolution.ja.md) | Implemented contracts and the history of design decisions |
 | [Protocol research](docs/protocol-research.md) · [Application research](docs/application-research.md) · [Physical implementation](docs/physical-implementation.md) | Research objectives and experiment plans |
 | [Field measurements](docs/observation-v08.md) · [ESP-NOW surveys](docs/espnow-survey.md) | Measurement records and comparison with predictions |
