@@ -48,7 +48,11 @@ def compare_environment(raw, request, profiles, dem, source_kind, progress, stor
     plans = [plan(raw, req) for req in validated]
     for p in plans:
         environment.preflight_plan(p, receiver=True)
-    dem = environment.resolve(raw, dem, store)
+    with environment.resolved(raw, dem, store) as context:
+        return _compare_resolved(raw, validated, plans, context, source_kind, progress)
+
+
+def _compare_resolved(raw, validated, plans, dem, source_kind, progress):
     kind = environment.actual_source(dem, source_kind)
     results, metrics = [], []
     for p in plans:

@@ -44,9 +44,13 @@ def restore_point(req, dem, source_kind):
     Only bounded, validated geometry is used. Never accept a path or arbitrary
     file name from the client. A report is not a measurement or authenticated data.
     """
-    saved = req['plan']
     raw = frozen_config(req)
-    dem = environment.resolve(raw, dem)
+    with environment.resolved(raw, dem) as context:
+        return _restore_point_resolved(req, raw, context, source_kind)
+
+
+def _restore_point_resolved(req, raw, dem, source_kind):
+    saved = req['plan']
     source_kind = environment.actual_source(dem, source_kind)
     if req['source_kind'] != source_kind:
         raise ValueError('Terrain source differs from current server')

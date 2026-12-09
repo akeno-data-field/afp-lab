@@ -1,5 +1,6 @@
 """Environment integration shared by planners, without changing radio profiles."""
 import copy
+from contextlib import contextmanager
 from .paths import ROOT
 from .formats import field_document, producer
 from .providers import create_dem, provider_ids
@@ -47,6 +48,21 @@ def resolve(config, dem, store=None):
             raise ValueError('Environment context belongs to a different Field')
         return dem
     return resolve_environment(config.get('environment'), dem, DEFAULT_STORE if store is None else store)
+
+
+@contextmanager
+def resolved(config, dem, store=None):
+    """Close only a context created here, including on exceptions.
+
+    A caller-owned provider/context may be shared across radio evaluations.
+    The owner remains responsible for closing it after the complete request.
+    """
+    resource = resolve(config, dem, store)
+    try:
+        yield resource
+    finally:
+        if resource is not dem:
+            close(resource)
 
 
 def get_environment(config, cache, offline=False, *, dem_factory=None, store=None):

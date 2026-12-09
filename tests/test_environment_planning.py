@@ -142,6 +142,56 @@ class TestEnvironmentPlanning(unittest.TestCase):
         self.assertTrue(all(demand['state'] != 'below_margin' for demand in network['demands']))
         self.assertGreater(network['execution_metrics']['run_totals']['unknown_links'], 0)
 
+    def test_owned_raster_readers_close_on_return_and_exception(self):
+        # Hold explicit reader references so Linux also detects a missing close;
+        # Windows cannot delete the registered files while a reader is open.
+        from afp_lab.raster_surface import RasterEnvironment
+        values = self.values.copy()
+        values[:, 110:112] = float('nan')
+        config = self.change_surface(values)
+        original = RasterEnvironment._reader
+        calls = {
+            'coverage': lambda: compute(config, self.options, None, dataset_store=self.store),
+            'network': lambda: self.network(config),
+            'comparison': lambda: compare(config, self.options, self.profiles, None,
+                                          dataset_store=self.store),
+        }
+        for name, run in calls.items():
+            for fail in (False, True):
+                with self.subTest(operation=name, exception=fail):
+                    readers = {}
+                    def record_reader(raster, kind, index):
+                        reader = original(raster, kind, index)
+                        readers[id(reader)] = reader
+                        return reader
+                    try:
+                        with patch.object(RasterEnvironment, '_reader', record_reader):
+                            if fail:
+                                with patch('afp_lab.planning_environment.decorate',
+                                           side_effect=RuntimeError('test report failure')):
+                                    with self.assertRaisesRegex(RuntimeError, 'test report failure'):
+                                        run()
+                            else:
+                                run()
+                        self.assertTrue(readers, 'The operation must open real GeoTIFF readers')
+                        self.assertTrue(all(reader.closed for reader in readers.values()),
+                                        'Owned GeoTIFF readers must close before returning or raising')
+                    finally:
+                        for reader in readers.values():
+                            reader.close()
+
+    def test_borrowed_raster_context_stays_open_until_owner_closes_it(self):
+        context = self.context()
+        compute(self.config, self.options, context)
+        readers = list(context.raster._readers.values())
+        self.assertTrue(readers)
+        self.assertTrue(all(not reader.closed for reader in readers))
+        compare(self.config, self.options, self.profiles, context)
+        evaluate_network(self.config, self.profiles, context)
+        self.assertTrue(all(not reader.closed for reader in readers))
+        context.close()
+        self.assertTrue(all(reader.closed for reader in readers))
+
     def test_corrupt_revision_is_execution_error_not_unknown_map(self):
         path = self.store / self.registered['dataset_id'] / self.registered['revision_sha256'] / 'surface-0000.tif'
         with path.open('ab') as stream:

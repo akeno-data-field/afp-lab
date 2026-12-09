@@ -113,7 +113,11 @@ def compute(raw,request,dem,source_kind='gsi_dem',progress=None, *, dataset_stor
     p=plan(raw,request)
     environment.preflight_plan(p, receiver=True)
     if source_kind not in environment.SOURCE_KINDS:raise ValueError('Invalid terrain source')
-    dem = environment.resolve(raw, dem, dataset_store)
+    with environment.resolved(raw, dem, dataset_store) as context:
+        return _compute_resolved(raw, request, p, context, source_kind, progress)
+
+
+def _compute_resolved(raw, request, p, dem, source_kind, progress):
     source_kind = environment.actual_source(dem, source_kind)
     a=p['source']
     if 'propagation' not in p:

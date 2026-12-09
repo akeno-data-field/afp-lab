@@ -233,7 +233,11 @@ def evaluate(raw, profiles, dem, source_kind='gsi_dem', *, dataset_store=None):
         raise ValueError('Invalid terrain source')
     plan=prepare(raw,profiles)
     environment.preflight_plan(plan)
-    dem = environment.resolve(raw, dem, dataset_store)
+    with environment.resolved(raw, dem, dataset_store) as context:
+        return _evaluate_resolved(raw, profiles, plan, context, source_kind)
+
+
+def _evaluate_resolved(raw, profiles, plan, dem, source_kind):
     source_kind = environment.actual_source(dem, source_kind)
     metrics = dict(profile_evaluations=0, pairs=[])
     links=evaluate_links(plan,dem,metrics)
