@@ -132,7 +132,7 @@
     const model = value?.propagation?.model_id || value?.model_id || value?.model || modelId(value), ground = value?.environment?.ground;
     return `${MODELS[model] || model}${ground?.dataset_id ? ' / ' + ground.dataset_id + ' / ' + ground.revision_sha256.slice(0, 10) : ''}`;
   }
-  const reasons = {ground_nodata: '地面標高が欠損', surface_nodata: 'DSMが欠損', environment_inconsistent: 'DEMとDSMが不整合', endpoint_surface_ambiguous: 'アンテナがDSM上面より低く空間を確定できない', geometry_resolution_failed: '経路の分解能を確保できない', clutter_context_missing: '周辺環境が未設定', model_out_of_range: 'モデルの適用範囲外', source_location: '基準局の位置', dem_unavailable: '地面標高を取得できない', source_context_mismatch: '測定時の固定局条件と不一致'};
+  const reasons = {surface_context_missing:'DSM未選択：環境データを探す・取り込むからDEMとDSMを選択してください', extra_loss_unconfirmed:'既存の追加損失の扱いを指定してください', ground_nodata: '地面標高が欠損', surface_nodata: 'DSMが欠損', environment_inconsistent: 'DEMとDSMが不整合', endpoint_surface_ambiguous: 'アンテナがDSM上面より低く空間を確定できない', geometry_resolution_failed: '経路の分解能を確保できない', clutter_context_missing: '周辺環境が未設定', model_out_of_range: 'モデルの適用範囲外', source_location: '基準局の位置', dem_unavailable: '地面標高を取得できない', source_context_mismatch: '測定時の固定局条件と不一致'};
   const reasonLabel = reason => reasons[reason] || reason || '不明';
   function lossText(link) {
     const b = link?.loss_breakdown;

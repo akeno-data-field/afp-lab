@@ -1,0 +1,42 @@
+{
+  "format": "afp-environment-source",
+  "schema_version": 1,
+  "required_features": [],
+  "data": {
+    "source_id": "yamanashi-lp-dem-dsm2",
+    "label": "山梨県 航空LP DEM / DSM2",
+    "source": "山梨県 3次元点群データ公開 https://www.pref.yamanashi.jp/biz-brand/r7tengun.html",
+    "license": "山梨県の公開条件を確認の上利用（規約の確認は利用者）",
+    "license_url": "https://www.geospatial.jp/ckan/dataset/yamanashi-pointcloud-2024",
+    "vertical_reference": "Yamanashi same-survey relative reference (absolute datum to verify)",
+    "alignment_evidence": "同一成果のDEMとDSM2の相対整合を使用者が確認する必要あり。絶対基準の保証なし。",
+    "hosts": [
+      "gic-yamanashi.s3.ap-northeast-1.amazonaws.com",
+      "gic-yamanashi.s3.amazonaws.com",
+      "gic-yamanashi.s3-ap-northeast-1.amazonaws.com",
+      "s3.ap-northeast-1.amazonaws.com",
+      "www.geospatial.jp"
+    ],
+    "expected_crs": "EPSG:6676",
+    "catalogs": [
+      {
+        "role": "ground",
+        "adapter_id": "mvt-asset-index-v1",
+        "url_template": "https://gic-yamanashi.s3.ap-northeast-1.amazonaws.com/2024/Vectortile2026/gridtif/{z}/{x}/{y}.pbf",
+        "layer": "Grid",
+        "id_property": "MESH_NO",
+        "url_property": "URL",
+        "query_zoom": 14
+      },
+      {
+        "role": "surface",
+        "adapter_id": "mvt-asset-index-v1",
+        "url_template": "https://gic-yamanashi.s3.ap-northeast-1.amazonaws.com/2024/Vectortile2026/dsm2gridtif/{z}/{x}/{y}.pbf",
+        "layer": "Grid",
+        "id_property": "MESH_NO",
+        "url_property": "URL",
+        "query_zoom": 14
+      }
+    ]
+  }
+}

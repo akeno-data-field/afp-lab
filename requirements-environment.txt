@@ -1,3 +1,4 @@
 # Optional registered DEM/DSM support; legacy GSI calculations need neither package.
 rasterio>=1.4,<2
 proplib-p2108==1.1.0
+Pillow>=10,<14

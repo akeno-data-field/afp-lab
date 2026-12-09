@@ -22,6 +22,7 @@
     <details id="envExtraSection" hidden><summary>既存の追加損失の扱い <span id="envExtraCount"></span></summary>
       <p class="small">建物・樹木への補正と重複しないよう、数値が0以外のプロファイルごとに選びます。元のプロファイルは変更しません。</p><div id="envExtraRows"></div>
     </details></fieldset><p id="envAvailability" class="small" role="status"></p>
+    <button type="button" id="envExplorer" class="primary">環境データを探す・取り込む</button>
     <button type="button" id="envReload">登録データ・利用可能な機能を更新</button>
     <section class="environment-compare" aria-labelledby="envCompareTitle"><h3 id="envCompareTitle">同じ条件でモデルを比べる</h3>
       <p class="small">地面データ・配置・無線・実効追加損失を固定して、地形／DSM／P.2108を別々に評価します。計算できないモデルも理由を残します。</p>
@@ -50,6 +51,7 @@
   function showModelComparison(report){
     if(report?.schema!=='afp-model-comparison-v1'||!['coverage','network'].includes(report.target)||!Array.isArray(report.results)||!report.results.length||report.results.length>3)throw Error('未対応のモデル比較形式です。');
     const seen=new Set();for(const result of report.results){if(!Object.hasOwn(api.MODELS,result.model_id)||seen.has(result.model_id)||!['complete','unavailable'].includes(result.state))throw Error('モデル比較の列が不正です。');seen.add(result.model_id);if(result.state==='complete'){if(report.target==='coverage'){window.AFPCoverage.validateReport(result.report);if(result.report.results.some(r=>r.plan.model!==result.model_id))throw Error('比較列と予測モデルが一致しません。');}else{window.AFPPlannerEvaluation.summarizeReport(result.report);if(result.report.plan.model!==result.model_id)throw Error('比較列と予測モデルが一致しません。');}}}
+    if(report.results.some(r=>r.state==='unavailable'&&String(r.reason).includes('extra_loss_unconfirmed')))el('envExtraSection').open=true;
     comparison=report;const container=el('envCompareResults');container.replaceChildren();const table=document.createElement('table'),head=document.createElement('thead'),body=document.createElement('tbody'),tr=document.createElement('tr');
     for(const label of ['方式・対象',...Object.values(api.MODELS)]){const th=document.createElement('th');th.textContent=label;tr.append(th);}head.append(tr);table.append(head,body);
     const ids=report.target==='coverage'?[...new Set(report.results.flatMap(r=>r.state==='complete'?r.report.results.map(v=>v.plan.radio_profile.id):[]))]:['current'];
@@ -139,14 +141,13 @@
   el('envModel').onchange = () => { const model = el('envModel').value; change('伝搬モデルの変更', config => {
     config.propagation.model_id = model;
     if (model === 'surface-dominant-knife-edge-v1') {
-      const first = datasets.find(d => d.state === 'ready' && d.surface_files?.length);
-      if (config.environment.ground.kind !== 'registered_dem') config.environment.ground = first ? {kind: 'registered_dem', dataset_id: first.dataset_id, revision_sha256: first.revision_sha256} : {kind: 'gsi_dem'};
-      config.environment.surface = config.environment.ground.kind === 'registered_dem' ? {kind: 'dataset_surface'} : null;
+      const current = selectedDataset();
+      config.environment.surface = config.environment.ground.kind === 'registered_dem' && current?.surface_files?.length ? {kind: 'dataset_surface'} : null;
     }
   }); };
   el('envDataset').onchange = () => { const key = el('envDataset').value; change('環境データの変更', config => {
     if (key === '__gsi__') { config.environment.ground = {kind: 'gsi_dem'}; config.environment.surface = null; }
-    else { const d = datasets.find(v => v.dataset_id + ':' + v.revision_sha256 === key); if (!d) throw Error('登録データを選んでください。'); config.environment.ground = {kind: 'registered_dem', dataset_id: d.dataset_id, revision_sha256: d.revision_sha256}; config.environment.surface = d.surface_files?.length || api.modelId(config) === 'surface-dominant-knife-edge-v1' ? {kind: 'dataset_surface'} : null; }
+    else { const d = datasets.find(v => v.dataset_id + ':' + v.revision_sha256 === key); if (!d) throw Error('登録データを選んでください。'); config.environment.ground = {kind: 'registered_dem', dataset_id: d.dataset_id, revision_sha256: d.revision_sha256}; config.environment.surface = d.surface_files?.length ? {kind: 'dataset_surface'} : null; }
   }); };
   el('envSite').onchange = () => { siteChoice = el('envSite').value; render(); };
   el('envClutterType').onchange = () => { const type = el('envClutterType').value; change('周辺環境の分類の変更', config => writeClutter(config, type ? api.defaultClutter(type) : null)); };
@@ -163,6 +164,35 @@
     loadError = results.filter(r => r.status === 'rejected').map(r => r.reason.message).join(' '); loading = false; render();
   }
   el('envReload').onclick = reload;
+  let explorerWindow=null;
+  function explorerBounds(){
+    const points=cfg?.nodes||[], lng=points.map(n=>n.lon),lat=points.map(n=>n.lat);
+    if(!points.length)return null;
+    const n=points.find(n=>n.id===Number(el('mrSource')?.value)),r=el('mrRadius')?.valueAsNumber;
+    if(n&&Number.isFinite(r)&&r>0){const dy=r/111195,dx=dy/Math.max(.01,Math.cos(n.lat*Math.PI/180));lng.push(n.lon-dx,n.lon+dx);lat.push(n.lat-dy,n.lat+dy);}
+    return [Math.max(-180,Math.min(...lng)-.0001),Math.max(-85,Math.min(...lat)-.0001),Math.min(180,Math.max(...lng)+.0001),Math.min(85,Math.max(...lat)+.0001)];
+  }
+  el('envExplorer').onclick=()=>{explorerWindow=window.open('/environment-explorer','afp-environment-explorer');if(!explorerWindow)el('envAvailability').textContent='Explorerを開けません。ポップアップを許可してください。';};
+  window.addEventListener('message',async e=>{
+    if(e.origin!==location.origin||e.source!==explorerWindow)return;
+    if(e.data?.type==='afp-ede-ready'){explorerWindow.postMessage({type:'afp-ede-context',bounds:explorerBounds()},location.origin);return;}
+    if(e.data?.type!=='afp-ede-apply')return;
+    let message='',ok=false;
+    try{
+      if(editingBlocked())throw Error('Plannerの計算・編集を終えてから適用してください。');
+      await reload();
+      if(editingBlocked())throw Error('Plannerの計算・編集を終えてから適用してください。');
+      const d=datasets.find(d=>d.state==='ready'&&d.dataset_id===e.data.dataset_id&&d.revision_sha256===e.data.revision_sha256);
+      if(!d)throw Error('登録済みリビジョンを確認できません。');
+      if(!confirm(`環境データ「${d.label}」を現在の計画に適用しますか？`))throw Error('適用を取り消しました。');
+      change('Explorerから環境データを適用',config=>{
+        config.environment.ground={kind:'registered_dem',dataset_id:d.dataset_id,revision_sha256:d.revision_sha256};
+        config.environment.surface=d.surface_files?.length?{kind:'dataset_surface'}:null;
+      });
+      ok=cfg?.environment?.ground?.revision_sha256===d.revision_sha256;message=ok?'適用しました。Plannerで評価を再実行してください。':'適用できませんでした。Planner側を確認してください。';
+    }catch(error){message=error.message;}
+    explorerWindow?.postMessage({type:'afp-ede-applied',ok,message},location.origin);
+  });
   const priorRefresh = refresh; refresh = function() { const result = priorRefresh(); render(); return result; };
   const priorBusy = setBusy; setBusy = function(value) { priorBusy(value); render(); };
   for (const id of ['mrProfiles', 'frequency', 'power', 'sens', 'loss', 'gain']) el(id)?.addEventListener('change', render);

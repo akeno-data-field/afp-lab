@@ -123,6 +123,9 @@ class Handler(BaseHTTPRequestHandler):
         if p=='/api/config':return self._json(200,{'config':encode_field_document(self.server.config),'token':self.server.token,'offline':self.server.offline,'map_providers':MAP_PROVIDERS,'dem_providers':DEM_PROVIDERS})
         if p=='/api/environment/capabilities':return self._json(200,environment_capabilities())
         if p=='/api/environment/datasets':return self._json(200,environment_datasets(self.server))
+        if p in ('/environment-explorer','/environment_explorer.js','/environment_explorer.css'):
+            from .environment_explorer_api import get as explorer_get
+            if explorer_get(self,p):return
         if re.fullmatch(r'/runs/[0-9TZ_-]+[a-f0-9]{8}/index\.html',p):
             f=self.server.output/p.split('/')[2]/'index.html'
             if f.is_file():return self._send(200,f.read_bytes(),'text/html; charset=utf-8')
@@ -131,6 +134,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or self.headers.get('Origin')!=self.server.origin or self.headers.get('X-AFP-Token')!=self.server.token:
             return self._json(403,{'error':'Local same-origin request required'})
         route=urlsplit(self.path).path
+        if route in ('/api/environment/explorer','/api/environment/uploads'):
+            from .environment_explorer_api import post as explorer_post
+            if explorer_post(self,route):return
         if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*OVERLAY_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES,*ENVIRONMENT_ROUTES,*PREDICTION_ROUTES):return self._json(404,{'error':'Not found'})
         if self.headers.get_content_type()!='application/json':return self._json(415,{'error':'JSON required'})
         try:

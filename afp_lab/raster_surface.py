@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 
 from .terrain import latlon
+from .surface_quality import SCHEMA_V2, FEATURES, SAMPLING_V2, policy as quality_policy, classify
 
 SCHEMA = 'afp-environment-dataset-v1'
 SAMPLING = 'native-cell-entry-mid-exit-v1'
@@ -53,7 +54,8 @@ def capabilities(*, probe=False):
         version = None
     result = {'rasterio_available': available, 'rasterio_installed': available,
               'rasterio_version': version, 'rasterio_load_checked': False,
-              'dataset_schema': SCHEMA, 'surface_sampling': SAMPLING}
+              'dataset_schema': SCHEMA, 'surface_sampling': SAMPLING,
+              'dataset_schemas': [SCHEMA, SCHEMA_V2], 'surface_sampling_algorithms': [SAMPLING, SAMPLING_V2]}
     if probe:
         result['rasterio_load_checked'] = True
         try:
@@ -75,8 +77,10 @@ def file_sha256(path):
 
 
 def revision_digest(manifest):
-    value = {key: item for key, item in manifest.items()
-             if key not in ('revision_sha256', 'label', 'state')}
+    excluded = {'revision_sha256', 'label', 'state'}
+    if manifest.get('schema') == SCHEMA_V2:
+        excluded.add('retrieved_at')
+    value = {key: item for key, item in manifest.items() if key not in excluded}
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
                                      ensure_ascii=False, allow_nan=False).encode()).hexdigest()
 
@@ -113,16 +117,23 @@ def load_manifest(store, dataset_id, revision_sha256, *, verify_files=False):
         raise RasterError('dataset_unavailable', 'Dataset directory escapes its store')
     try:
         value = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
-        if (value.get('schema') != SCHEMA or value.get('dataset_id') != dataset_id
+        if (value.get('schema') not in (SCHEMA, SCHEMA_V2) or value.get('dataset_id') != dataset_id
                 or value.get('revision_sha256') != revision_sha256 or value.get('state') != 'ready'):
             raise RasterError('dataset_unavailable', 'Invalid registered dataset metadata')
         if revision_digest(value) != revision_sha256:
             raise RasterError('dataset_hash_mismatch', 'Registered manifest digest does not match its revision')
+        if value['schema'] == SCHEMA_V2:
+            if set(value.get('required_features', [])) != set(FEATURES) or value.get('sampling_requirement') != SAMPLING_V2:
+                raise RasterError('dataset_unavailable', 'Unsupported required dataset features')
+            if quality_policy(value.get('quality_policy')) != value.get('quality_policy'):
+                raise RasterError('dataset_unavailable', 'Invalid fixed quality policy')
+            if not isinstance(value.get('quality_report'), dict) or not isinstance(value.get('quality_assets'), list):
+                raise RasterError('dataset_unavailable', 'Missing quality evidence')
         ground = value.get('ground_files')
         surface = value.get('surface_files', [])
         if not isinstance(ground, list) or not ground or not isinstance(surface, list):
             raise RasterError('dataset_unavailable', 'Dataset needs ground rasters')
-        for entry in ground + surface:
+        for entry in ground + surface + (value.get('quality_assets', []) if value['schema'] == SCHEMA_V2 else []):
             path = _registered_path(directory, entry)
             if not path.is_file():
                 raise RasterError('dataset_unavailable', 'A registered raster is missing')
@@ -142,6 +153,9 @@ def public_snapshot(manifest):
         'vertical_reference', 'vertical_unit', 'alignment_status',
         'alignment_evidence', 'source', 'license', 'acquisition_period',
         'retrieved_at', 'overlap_policy', 'bounds_wgs84', 'processing')}
+    if manifest['schema'] == SCHEMA_V2:
+        for key in ('required_features', 'sampling_requirement', 'quality_policy', 'quality_report', 'source_assets'):
+            result[key] = deepcopy(manifest.get(key))
     for kind in ('ground_files', 'surface_files'):
         result[kind] = [{key: deepcopy(entry[key]) for key in (
             'sha256', 'crs', 'width', 'height', 'transform', 'bounds',
@@ -277,6 +291,8 @@ class RasterEnvironment:
         self.manifest = load_manifest(store, dataset_id, revision_sha256, verify_files=True)
         self.directory = Path(store).resolve() / dataset_id / revision_sha256
         self.provenance = public_snapshot(self.manifest)
+        self.quality_policy = quality_policy(self.manifest.get('quality_policy'))
+        self.sampling_algorithm = self.manifest.get('sampling_requirement', SAMPLING)
         if type(cache_bytes) is not int or cache_bytes < 0:
             raise ValueError('cache_bytes must be a nonnegative integer')
         self.cache_bytes = cache_bytes
@@ -417,7 +433,7 @@ class RasterEnvironment:
             raise RasterError('surface_nodata', 'No valid DSM elevation at this position')
         return value
 
-    def _segments(self, index, position, tolerance, max_depth, max_samples):
+    def _segments(self, index, position, tolerance, max_depth, max_samples, kind='surface'):
         cache = {}
 
         def pixels(ts):
@@ -425,7 +441,7 @@ class RasterEnvironment:
             if len(cache) + len(missing) > max_samples * 4 + 16:
                 raise RasterError('computation_limit', 'CRS path subdivision exceeds its budget')
             if missing:
-                cache.update(zip(missing, self._pixels('surface', index, [position(t) for t in missing])))
+                cache.update(zip(missing, self._pixels(kind, index, [position(t) for t in missing])))
             return [cache[t] for t in ts]
 
         pixels([0.0, 1.0])
@@ -519,6 +535,38 @@ class RasterEnvironment:
             raise RasterError('surface_nodata', 'DSM coverage does not span the entire path',
                               {'missing_intervals_m': [[s * distance, e * distance] for s, e in missing],
                                'missing_fraction': sum(e - s for s, e in missing)})
+        # v2 also divides surface intervals at native ground-grid boundaries.
+        # Equal native grids use the existing side-consistent surface traversal.
+        ground_events = []
+        if self.sampling_algorithm == SAMPLING_V2:
+            import bisect
+            grid = lambda e: (e['crs'], tuple(e['transform']), e['width'], e['height'])
+            if {grid(e) for e in self.manifest['ground_files']} != {grid(e) for e in self.manifest['surface_files']}:
+                events = {0., 1.}
+                ground_covered = []
+                for index, entry in enumerate(self.manifest['ground_files']):
+                    for lo, hi, p0, p1 in self._segments(index, position, curve_tolerance_cells,
+                                                        max_transform_depth, max_samples, 'ground'):
+                        for start, end, row, col, contact in _segment_cells(p0, p1, entry['width'], entry['height'], max_samples):
+                            l, r = lo+(hi-lo)*start, lo+(hi-lo)*end
+                            events.update((l,r))
+                            ground_covered.append((l,r))
+                            if len(ground_covered)*3 > max_samples:
+                                raise RasterError('computation_limit', 'Ground intervals exceed sample budget')
+                missing_ground = _subtract(0., 1., _union(ground_covered))
+                if missing_ground:
+                    raise RasterError('ground_nodata', 'DEM coverage does not span path',
+                                      {'missing_intervals_m': [[l*distance,r*distance] for l,r in missing_ground]})
+                ground_events = sorted(events)
+                split = []
+                for start,end,index,row,col,contact in intervals:
+                    points = [start] + ground_events[bisect.bisect_right(ground_events,start):bisect.bisect_left(ground_events,end)] + [end]
+                    for l,r in zip(points,points[1:]):
+                        split.append((l,r,index,row,col,contact))
+                        if len(split)*3 > max_samples:
+                            raise RasterError('computation_limit','Paired intervals exceed sample budget')
+                intervals = split
+                self._link_work_count = max(self._link_work_count, len(intervals)*3)
         candidates, invalid = [], []
         boundary_contact = False
         centers = {}
@@ -536,7 +584,16 @@ class RasterEnvironment:
                 invalid.append((start, end))
                 continue
             for t in sorted({start, (start + end) / 2, end}):
-                candidates.append((t, surface, centers[(index, row, col)]))
+                # For a split interval, select the ground cell on the same interior
+                # segment for entry/mid/exit, not an unrelated cell across a boundary.
+                center = centers[(index, row, col)]
+                if ground_events and start != end:
+                    midpoint = position((start + end)/2)
+                    # A tiny move toward the DSM cell interior resolves shared edges.
+                    toward = tuple(m + (c-m)*1e-7 for m,c in zip(midpoint,center))
+                    candidates.append((t, surface, toward, toward))
+                else:
+                    candidates.append((t, surface, center, position(t)))
         if invalid:
             missing = _union(invalid)
             raise RasterError('surface_nodata', 'A DSM path cell has no valid elevation',
@@ -544,19 +601,24 @@ class RasterEnvironment:
                                'missing_fraction': sum(e - s for s, e in missing)})
         candidates.sort(key=lambda point: (point[0], point[1]))
         self._link_work_count = max(self._link_work_count, len(candidates))
-        grounds = self._sample_many('ground', [position(t) for t, _, _ in candidates],
-                                    towards=[center for _, _, center in candidates])
+        grounds = self._sample_many('ground', [point for _, _, _, point in candidates],
+                                    towards=[center for _, _, center, _ in candidates])
         if any(value is None for value in grounds):
             raise RasterError('ground_nodata', 'The DEM is missing at a required path sample')
         samples, rounded = [], 0
-        for (t, surface, _), ground in zip(candidates, grounds):
-            if surface < ground - 1e-6:
-                raise RasterError('environment_inconsistent', 'DSM elevation is below the DEM',
-                                  {'distance_m': t * distance, 'ground_m': ground, 'surface_m': surface})
-            if surface < ground:
-                surface = ground
-                rounded += 1
-            samples.append((t * distance, ground, surface))
+        quality_counts = {'roundoff': 0, 'small': 0, 'warning': 0}
+        maximum = 0.
+        for (t, surface, _, _), ground in zip(candidates, grounds):
+            effective, classification, difference = classify(ground, surface, self.quality_policy)
+            if effective is None:
+                raise RasterError('environment_inconsistent', 'DSM elevation is below DEM beyond fixed policy',
+                                  {'distance_m': t * distance, 'ground_m': ground, 'surface_m': surface,
+                                   'quality_policy': self.quality_policy})
+            if classification in quality_counts:
+                quality_counts[classification] += 1
+                maximum = max(maximum, difference)
+                rounded += classification == 'roundoff'
+            samples.append((t * distance, ground, effective))
         endpoint_surface = [max(z for t, _, z in samples if t == target) for target in (0, distance)]
         endpoints = {key: {'ground_m': ground, 'surface_m': surface}
                      for key, ground, surface in zip(('a', 'b'), endpoint_ground, endpoint_surface)}
@@ -568,8 +630,12 @@ class RasterEnvironment:
         flags = ['boundary_contact'] if boundary_contact else []
         if rounded:
             flags.append('surface_rounding_adjusted')
+        if quality_counts['small'] or quality_counts['warning']:
+            flags.append('surface_research_clamped')
         return {'distance_m': distance, 'samples': samples, 'endpoints': endpoints,
                 'quality_flags': flags, 'sample_count': len(samples),
-                'sampling': {'algorithm': SAMPLING, 'curve_tolerance_cells': curve_tolerance_cells,
+                'sampling': {'algorithm': self.sampling_algorithm, 'curve_tolerance_cells': curve_tolerance_cells,
+                             **({'quality_policy': self.quality_policy, 'quality_counts': quality_counts,
+                                 'max_correction_m': maximum} if self.manifest['schema'] == SCHEMA_V2 else {}),
                              'max_transform_depth': max_transform_depth},
                 'provenance': self.snapshot()}
