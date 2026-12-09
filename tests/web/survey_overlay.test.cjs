@@ -67,3 +67,14 @@ test('GNSS interruptions are preserved even when adjacent valid positions are cl
   const d=[0,.004,40000];
   assert.deepEqual(api.trackSegments({track:[a,b,d]}),[[a,b],[d]]);
 });
+
+test('separate predictions join by frozen observation hash without changing raw rows', () => {
+  const original={rows:[{row_id:'lora:1',radio_mode:'lora',seq:1,downlink_rssi_dbm:-90,uplink_rssi_dbm:-91,result:'SUCCESS'},{row_id:'lora:2',radio_mode:'lora',seq:2,downlink_rssi_dbm:null,result:'TIMEOUT'}]},before=JSON.stringify(original);
+  const reference={run_id:'20260101T000000Z-11223344',report_sha256:'a'.repeat(64)};
+  const prediction={schema:'afp-observation-predictions-v2',source_ref:reference,rows:[{row_id:'lora:1',prediction:{rssi_dbm:-88,distance_m:120,loss_breakdown:{total_loss_db:100}}}],prediction_context:{source_matches_measurement:true}};
+  const model=require('../../afp_lab/web/survey_overlay.js'),joined=model.joinPredictions(original,prediction,reference);
+  assert.equal(JSON.stringify(original),before);assert.equal(joined.rows[0].uplink_rssi_dbm,-91);assert.equal(joined.rows[0].prediction.rssi_dbm,-88);
+  assert.equal(joined.rows[1].downlink_rssi_dbm,null);assert.equal(joined.rows[1].prediction.unknown,'mode_not_evaluated');
+  assert.throws(()=>model.joinPredictions(original,{...prediction,source_ref:{...reference,report_sha256:'b'.repeat(64)}},reference),/別の実測/);
+  assert.throws(()=>model.joinPredictions(original,{...prediction,rows:[...prediction.rows,...prediction.rows]},reference),/行参照/);
+});

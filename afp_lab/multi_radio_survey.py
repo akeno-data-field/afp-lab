@@ -183,7 +183,9 @@ def predictions(report, config, source_id, profiles, dem, antenna_m):
     from .radio_profiles import validate_profile
     from .coverage import missing_data
     from .field_config import check_field
-    check_field(config)
+    from .planning_environment import require_legacy_model
+    config = check_field(config)
+    require_legacy_model(config)
     by_mode={}
     for value in profiles:
         p=validate_profile(value)

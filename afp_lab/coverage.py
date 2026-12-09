@@ -5,6 +5,8 @@ import math
 from .field_config import check_field
 from .terrain import number, xy, latlon, path_model, propagation_settings, link_profile
 from .radio_profiles import validate_profile
+from . import planning_environment as environment
+from .formats import require_report
 
 MAX_RADIUS_M=15000
 MAX_SOURCE_OFFSET_M=15000
@@ -15,7 +17,7 @@ MODEL='fspl-dominant-knife-edge-v1'
 
 def plan(raw,request):
     """Validate *before* accessing DEM. Accept one-node drafts, not just runnable scenarios."""
-    check_field(raw)
+    raw = check_field(raw)
     if not isinstance(request,dict): raise ValueError('Coverage settings required')
     ident=request.get('source_id')
     if type(ident) is not int: raise ValueError('Select a source node')
@@ -26,6 +28,7 @@ def plan(raw,request):
     if profile is not None and 'directional_power' in request:
         raise ValueError('Explicit radio profiles do not support legacy directional_power')
     settings=dict(profile['settings']) if profile is not None else propagation_settings(g)
+    conditions = environment.plan_conditions(raw, [profile or dict(id='__default__', settings=settings)])
     step=number(g.get('profile_step_m',10),'profile_step_m',5,100)
     radius=number(request.get('radius_m',5000),'radius_m',100,MAX_RADIUS_M)
     spacing=number(request.get('spacing_m',200),'spacing_m',50,500)
@@ -65,6 +68,7 @@ def plan(raw,request):
         if not isinstance(tx,dict) or set(tx)!={'up','down'}:raise ValueError('Invalid directional TX settings')
         p['directional_power']={d:None if tx[d] is None else number(tx[d],d+' TX dBm',-20,13) for d in ('up','down')}
         if p['directional_power']['down']!=node.get('tx_dbm'):raise ValueError('Downlink TX differs from source node setting')
+    p.update(conditions)
     return p
 
 
@@ -78,6 +82,8 @@ def endpoint(p,row,col):
 
 
 def link(p,b,dem):
+    if 'propagation' in p:
+        return environment.evaluate(dict(p['source']), dict(b), p, dem)
     a=dict(p['source']);a['ground_m']=dem.sample(a['lat'],a['lon']);b=dict(b);b['ground_m']=dem.sample(b['lat'],b['lon'])
     profile=link_profile(a,b,dem,p['origin_lat'],p['origin_lon'],p['profile_step_m'])
     return path_model(a,b,profile,**p['settings'])
@@ -85,11 +91,13 @@ def link(p,b,dem):
 
 def missing_data(exc):
     # GSI's explicit unavailable-data cases only. Corrupt tiles / network errors fail the run.
-    return str(exc).startswith(('No GSI elevation data at ','Offline cache missing '))
+    return bool(environment.unknown_reason(exc)) or str(exc).startswith(('No GSI elevation data at ','Offline cache missing '))
 
 
 def cell_values(p,v):
     cell={k:v[k] for k in ('rssi_dbm','margin_db','los','fresnel60','reachable','diffraction_db','distance_m')}
+    if 'propagation' in p:
+        cell.update(environment.result_details(v))
     if 'directional_power' in p:
         loss=round(p['settings']['tx_dbm']-v['rssi_dbm'],3)
         cell.update(predicted_link_loss_db=loss,fspl_db=v['fspl_db'],predicted_excess_loss_db=round(loss-v['fspl_db'],3))
@@ -100,10 +108,17 @@ def cell_values(p,v):
     return cell
 
 
-def compute(raw,request,dem,source_kind='gsi_dem',progress=None):
+def compute(raw,request,dem,source_kind='gsi_dem',progress=None, *, dataset_store=None):
+    raw = check_field(raw)
     p=plan(raw,request)
-    if source_kind not in ('gsi_dem','synthetic_test'):raise ValueError('Invalid terrain source')
-    a=p['source'];a['ground_m']=dem.sample(a['lat'],a['lon'])  # missing base is fatal
+    environment.preflight_plan(p, receiver=True)
+    if source_kind not in environment.SOURCE_KINDS:raise ValueError('Invalid terrain source')
+    dem = environment.resolve(raw, dem, dataset_store)
+    source_kind = environment.actual_source(dem, source_kind)
+    a=p['source']
+    if 'propagation' not in p:
+        a['ground_m']=dem.sample(a['lat'],a['lon'])  # preserve legacy validation
+    metrics = dict(profile_evaluations=0, pairs=[])
     rows=[];known=unknown=reachable=stable=0;done=0
     for r in range(p['size']):
         cells=[]
@@ -117,9 +132,11 @@ def compute(raw,request,dem,source_kind='gsi_dem',progress=None):
                     v=link(p,b,dem)
                 except ValueError as e:
                     if not missing_data(e):raise
-                    cells.append({'unknown':'dem_unavailable'});unknown+=1
+                    cells.append({'unknown':environment.unknown_reason(e) or 'dem_unavailable'});unknown+=1
                 else:
                     cells.append(cell_values(p,v));known+=1
+                    if 'propagation' in p:
+                        environment.account(metrics, v, a['id'], b['id'], p.get('radio_profile', {}).get('id'))
                     reachable+=v['reachable'];stable+=v['margin_db']>=p['stable_margin_db']
             done+=1
             if progress and (done%250==0 or done==p['cell_count']):progress(done,p['cell_count'])
@@ -132,10 +149,12 @@ def compute(raw,request,dem,source_kind='gsi_dem',progress=None):
         for d in ('up','down'):
             m=[c[d+'_margin_db'] for row in rows for c in row if c and not c.get('unknown') and c.get(d+'_margin_db') is not None]
             result['directional_summary'][d]={'known':len(m),'reachable':sum(v>=0 for v in m),'stable':sum(v>=p['stable_margin_db'] for v in m)}
-    return result
+    return environment.decorate(result, raw, request, dem, metrics)
 
 
 def inspect_cell(result,row,col,dem):
+    require_report(result, 'afp-coverage')
+    environment.validate_report_model(result)
     p=result['plan'];b=endpoint(p,row,col)
     if b is None:raise ValueError('Outside coverage radius')
     cell=result['cells'][row][col]
@@ -143,6 +162,9 @@ def inspect_cell(result,row,col,dem):
     v=link(p,b,dem)
     # Do not present a new profile as belonging to a frozen coverage map if inputs changed.
     if cell_values(p,v)!=cell:raise ValueError('Link differs from saved coverage; recalculate map')
+    if 'environment_snapshot' in result:
+        environment.validate_provenance(result['environment_snapshot'], dem.snapshot())
+        environment.validate_implementation(result['propagation_snapshot'], p)
     if result['source_kind']=='gsi_dem':
         tiles=getattr(dem,'provenance',{})
         if not tiles or any(result['tiles'].get(k)!=value for k,value in tiles.items()):

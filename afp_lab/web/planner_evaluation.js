@@ -3,12 +3,12 @@
  */
 (function (root, factory) {
   'use strict';
-  const api = factory();
+  const api = factory(typeof module === 'object' && module.exports ? require('./environment.js') : root.AFPEnvironment);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AFPPlannerEvaluation = api;
-})(typeof globalThis === 'object' ? globalThis : this, function () {
+})(typeof globalThis === 'object' ? globalThis : this, function (environment) {
   'use strict';
-  const SCHEMA = 'afp-network-plan-v1';
+  const SCHEMAS = ['afp-network-plan-v1', 'afp-network-plan-v2'];
   const STATES = ['predicted_feasible', 'unknown', 'below_margin', 'no_compatible_route'];
   const ROLES = ['sensor', 'observation', 'relay', 'collector', 'mobile'];
   const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -33,7 +33,7 @@
 
   /** The server validates all physical nodes, including unused map markers. */
   function inputKey(input) {
-    const config = input?.config || {}, geography = config.geography || {};
+    const config = input?.config?.format ? environment.unwrapField(input.config) : input?.config || {}, geography = config.geography || {};
     const network = object(config.network) ? {...config.network} : config.network ?? null;
     if (Array.isArray(network?.nodes)) network.nodes = sortIds(network.nodes).map(node => object(node)
       ? {...node, profiles: Array.isArray(node.profiles) ? [...node.profiles].sort() : node.profiles} : node);
@@ -41,7 +41,7 @@
       ? {id: node.id, lat: node.lat, lon: node.lon, antenna_m: node.antenna_m ?? 2} : node) : null;
     return stable({geography: {origin_lat: geography.origin_lat, origin_lon: geography.origin_lon,
       dem_provider: geography.dem_provider ?? 'gsi_dem', profile_step_m: geography.profile_step_m ?? 10},
-      nodes, network, profiles: Array.isArray(input?.profiles) ? sortIds(input.profiles) : input?.profiles ?? null});
+      environment: environment.activeInput(config, input?.profiles), nodes, network, profiles: Array.isArray(input?.profiles) ? sortIds(input.profiles) : input?.profiles ?? null});
   }
 
   function validDemand(demand) {
@@ -52,7 +52,7 @@
   function preflight(input) {
     const issues = [];
     const issue = (code, message, nodeId = null) => issues.push({code, nodeId, message});
-    const config = input?.config;
+    const config = input?.config?.format ? environment.unwrapField(input.config) : input?.config;
     if (!object(config)) return {ok: false, issues: [{code: 'invalid_input', nodeId: null, message: '配置の設定を読み込んでください。'}]};
     const geography = config.geography;
     if (!object(geography) || !finite(geography.origin_lat, -80, 80) || !finite(geography.origin_lon, -179, 179)
@@ -104,6 +104,7 @@
     }
     if (!collectors) issue('missing_collector', '収集拠点を1台以上、現在案に含めてください。');
     if (!sources) issue('missing_source', 'データを送る観測端末を1台以上、現在案に含めてください。');
+    issues.push(...environment.preflight(config, profiles));
     return {ok: issues.length === 0, issues};
   }
 
@@ -111,9 +112,11 @@
   const linkKey = (a, b, profile) => JSON.stringify([Math.min(a, b), Math.max(a, b), profile]);
   /** Count demand results, never infer capacity, timing, or measured delivery. */
   function summarizeReport(report) {
-    requireResult(object(report) && report.schema === SCHEMA, 'schema');
-    requireResult(['gsi_dem', 'synthetic_test'].includes(report.source_kind), 'source_kind');
+    requireResult(object(report) && SCHEMAS.includes(report.schema), 'schema');
+    requireResult(['gsi_dem', 'registered_raster', 'synthetic_test'].includes(report.source_kind), 'source_kind');
     requireResult(object(report.plan) && Array.isArray(report.plan.nodes) && Array.isArray(report.plan.profiles), 'plan');
+    requireResult(Object.hasOwn(environment.MODELS, report.plan.model), 'model');
+    if (report.schema.endsWith('-v2')) requireResult(object(report.plan.environment) && object(report.plan.propagation), 'environment snapshot');
     requireResult(Array.isArray(report.links) && Array.isArray(report.demands) && object(report.summary), 'result lists');
     const nodes = new Map(), profiles = new Set(), expected = new Set(), links = new Map();
     for (const profile of report.plan.profiles) {
@@ -180,7 +183,7 @@
   }
 
   function matchesInput(report, input) {
-    const config = input?.config, configured = config?.network?.nodes;
+    const config = input?.config?.format ? environment.unwrapField(input.config) : input?.config, configured = config?.network?.nodes;
     requireResult(Array.isArray(configured) && Array.isArray(config.nodes) && Array.isArray(input.profiles), 'request snapshot');
     const expected = new Map(configured.map(node => [node.id, node])), physical = new Map(config.nodes.map(node => [node.id, node]));
     requireResult(expected.size === configured.length && report.plan.nodes.length === expected.size, 'request node set');
@@ -196,6 +199,7 @@
     requireResult(report.plan.origin_lat === geography.origin_lat && report.plan.origin_lon === geography.origin_lon
       && report.plan.profile_step_m === (geography.profile_step_m ?? 10) && report.plan.margin_db === config.network.margin_db, 'request evaluation conditions');
     requireResult(stable(sortIds(report.plan.profiles)) === stable(sortIds(input.profiles)), 'request radio profiles');
+    requireResult(environment.stable(environment.activeInput(report.plan, input.profiles)) === environment.stable(environment.activeInput(config, input.profiles)), 'request environment');
   }
 
   /** Transport ownership belongs to the caller; invalidating a ticket stops publication only. */

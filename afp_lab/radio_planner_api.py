@@ -8,6 +8,8 @@ from .paths import CONFIG_ROOT
 from .providers import create_dem, provider_ids
 from .radio_coverage import compare, requests
 from .radio_profiles import validate_profile
+from .field_config import check_field, decode_field_document
+from . import planning_environment as environment
 
 RADIO_ROUTES = ('/api/radio-comparison', '/api/radio-comparison/profile')
 MAX_COMPARISON_SAMPLES = 12_000_000
@@ -18,6 +20,24 @@ def default_profiles():
     return [validate_profile(p) for p in json.loads(path.read_text(encoding='utf-8'))]
 
 
+def frozen_config(req):
+    saved = req['plan']
+    environment.validate_plan_model(saved)
+    if 'propagation' in saved:
+        raw = decode_field_document(req['field_document'])
+        if (raw.get('environment') != saved['environment']
+                or raw.get('propagation') != saved['propagation']):
+            from .environment import normalize_environment, normalize_propagation
+            if (normalize_environment(raw.get('environment')) != saved['environment']
+                    or normalize_propagation(raw.get('propagation')) != saved['propagation']):
+                raise ValueError('Frozen Field environment differs from coverage plan')
+        return raw
+    a = saved['source']
+    return dict(geography=dict(origin_lat=saved['origin_lat'], origin_lon=saved['origin_lon'],
+                              profile_step_m=saved['profile_step_m']),
+                nodes=[{k: a[k] for k in ('id', 'label', 'lat', 'lon', 'antenna_m')}], messages=[])
+
+
 def restore_point(req, dem, source_kind):
     """Verify one frozen point from either a GUI or CLI report against cached DEM.
 
@@ -25,12 +45,12 @@ def restore_point(req, dem, source_kind):
     file name from the client. A report is not a measurement or authenticated data.
     """
     saved = req['plan']
+    raw = frozen_config(req)
+    dem = environment.resolve(raw, dem)
+    source_kind = environment.actual_source(dem, source_kind)
     if req['source_kind'] != source_kind:
         raise ValueError('Terrain source differs from current server')
     a = saved['source']
-    raw = dict(geography=dict(origin_lat=saved['origin_lat'], origin_lon=saved['origin_lon'],
-                             profile_step_m=saved['profile_step_m']),
-               nodes=[{k: a[k] for k in ('id', 'label', 'lat', 'lon', 'antenna_m')}], messages=[])
     options = {k: saved[k] for k in ('radius_m', 'spacing_m', 'receiver_antenna_m',
                                      'stable_margin_db', 'radio_profile')}
     p = plan(raw, dict(options, source_id=a['id']))
@@ -49,6 +69,9 @@ def restore_point(req, dem, source_kind):
     v = link(p, b, dem)
     if cell_values(p, v) != expected:
         raise ValueError('Point differs from frozen prediction; recalculate')
+    if 'propagation' in p:
+        environment.validate_provenance(req['environment_snapshot'], dem.snapshot())
+        environment.validate_implementation(req['propagation_snapshot'], p)
     if source_kind == 'gsi_dem':
         actual = getattr(dem, 'provenance', {})
         tiles = req['tiles']
@@ -59,18 +82,29 @@ def restore_point(req, dem, source_kind):
 
 def handle(server, route, req):
     if route == '/api/radio-comparison/profile':
-        dem = server.dem_factory() if server.dem_factory else create_dem('gsi_dem', server.cache, True)
-        return restore_point(req, dem, server.source_kind)
+        raw = frozen_config(req)
+        dem = environment.get_environment(raw, getattr(server, 'cache', None), True,
+            dem_factory=server.dem_factory, store=getattr(server, 'environment_store', environment.DEFAULT_STORE))
+        try:
+            return restore_point(req, dem, server.source_kind)
+        finally:
+            environment.close(dem)
     if route != '/api/radio-comparison':
         raise ValueError('Unknown radio comparison route')
-    raw, options, profiles = req['config'], req['coverage'], req['profiles']
+    raw, options, profiles = check_field(req['config']), req['coverage'], req['profiles']
     validated = requests(raw, options, profiles)
     samples = sum(plan(raw, p)['profile_sample_count'] for p in validated)
     if samples > MAX_COMPARISON_SAMPLES:
         raise ValueError('Comparison exceeds 12 million profile samples; reduce radius, increase spacing or select fewer profiles')
-    dem = server.dem_factory() if server.dem_factory else create_dem(provider_ids(raw)[1], server.cache, server.offline)
-    report = compare(raw, options, profiles, dem, server.source_kind,
-                     lambda done, total: print(f'Radio coverage: {done}/{total} cells', flush=True))
+    for request in validated:
+        environment.preflight_plan(plan(raw, request), receiver=True)
+    dem = environment.get_environment(raw, getattr(server, 'cache', None), getattr(server, 'offline', False),
+        dem_factory=server.dem_factory, store=getattr(server, 'environment_store', environment.DEFAULT_STORE))
+    try:
+        report = compare(raw, options, profiles, dem, server.source_kind,
+                         lambda done, total: print(f'Radio coverage: {done}/{total} cells', flush=True))
+    finally:
+        environment.close(dem)
     name = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + secrets.token_hex(4)
     dest = server.output / 'radio-comparison' / name
     dest.mkdir(parents=True, exist_ok=False)

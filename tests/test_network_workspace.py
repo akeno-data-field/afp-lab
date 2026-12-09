@@ -15,6 +15,7 @@ from afp_lab.network_optimize import default_settings
 from afp_lab.network_planner_api import handle
 from afp_lab.network_temporal import evaluate as evaluate_temporal
 from afp_lab.planner import PlannerServer
+from afp_lab.field_config import decode_field_document
 from tests.test_network_plan import FlatDEM, ROOT
 
 
@@ -57,8 +58,9 @@ class TestNetworkWorkspace(unittest.TestCase):
             self.assertEqual(restored['report'], base['report'])
             self.assertEqual(restored['plan_sha256'], base['plan_sha256'])
             self.assertEqual(restored['directory'], base['directory'])
-            self.assertEqual(restored['field']['network'], self.raw['network'])
-            self.assertEqual(restored['field']['network_profiles'], self.profiles)
+            restored_field = decode_field_document(restored['field'])
+            self.assertEqual(restored_field['network'], self.raw['network'])
+            self.assertEqual(restored_field['network_profiles'], self.profiles)
             # Returned dictionaries are fresh, not mutable references to a cache.
             restored['report']['plan']['nodes'][0]['label'] = 'local display change'
             self.assertEqual(handle(server, '/api/network-plan/restore', request)['report'], base['report'])
@@ -79,7 +81,7 @@ class TestNetworkWorkspace(unittest.TestCase):
             field_path = Path(base['directory'])/'field.json'
             field = json.loads(field_path.read_text(encoding='utf-8'))
             original = copy.deepcopy(field)
-            field['nodes'][0]['antenna_m'] += 1
+            field['data']['nodes'][0]['antenna_m'] += 1
             field_path.write_text(json.dumps(field), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'Field differs'):
                 handle(server, '/api/network-plan/restore', request)
@@ -113,8 +115,9 @@ class TestNetworkWorkspace(unittest.TestCase):
             self.assertEqual(preview['assignment']['plan_sha256'], fingerprint(preview['report']))
             self.assertEqual(preview['plan_sha256'], preview['assignment']['plan_sha256'])
             self.assertEqual(preview['routes'], capacity['artifact']['rows'][0]['routes'])
-            self.assertEqual([n['id'] for n in preview['field']['network']['nodes']], row['installed'])
-            self.assertEqual(preview['field']['nodes'], self.raw['nodes'])
+            preview_field = decode_field_document(preview['field'])
+            self.assertEqual([n['id'] for n in preview_field['network']['nodes']], row['installed'])
+            self.assertEqual(preview_field['nodes'], self.raw['nodes'])
             adopted = post('adopt', stage_id=temporal['stage_id'], candidate_id=row['id'])
             self.assertNotEqual(adopted['run_id'], base['run_id'])
             self.assertNotIn('preview', adopted)

@@ -13,6 +13,7 @@ from .field_config import check_field, load_field
 from .providers import create_dem, provider_ids
 from .radio_profiles import validate_profile
 from .terrain import link_profile, number, path_model, xy
+from . import planning_environment as environment
 
 SCHEMA = 'afp-network-plan-v1'
 MODEL = 'fspl-dominant-knife-edge-v1'
@@ -24,10 +25,11 @@ MAX_PROFILE_SAMPLES = 4_000_000
 
 def prepare(raw, profiles):
     """Validate the whole scenario and bound work before accessing DEM."""
-    check_field(raw)
+    raw = check_field(raw)
     if not isinstance(profiles, list) or not 1 <= len(profiles) <= MAX_PROFILES:
         raise ValueError('Expected 1..8 radio profiles')
     normalized = [validate_profile(p) for p in profiles]
+    conditions = environment.plan_conditions(raw, normalized)
     by_profile = {p['id']: p for p in normalized}
     if len(by_profile) != len(normalized):
         raise ValueError('Duplicate radio profile ID')
@@ -96,15 +98,21 @@ def prepare(raw, profiles):
                 pairs.append(dict(a=a['id'],b=b['id'],profiles=common,distance_m=round(d,2)))
     if work>MAX_PROFILE_SAMPLES:
         raise ValueError('Network computation limit exceeded; use fewer sites/profiles or a coarser profile step')
-    return dict(model=MODEL,origin_lat=lat0,origin_lon=lon0,profile_step_m=step,
-                margin_db=margin,nodes=ordered,profiles=normalized,pairs=pairs,profile_sample_count=work)
+    result = dict(model=MODEL,origin_lat=lat0,origin_lon=lon0,profile_step_m=step,
+                  margin_db=margin,nodes=ordered,profiles=normalized,pairs=pairs,profile_sample_count=work)
+    result.update(conditions)
+    return result
 
 
-def evaluate_links(plan, dem):
+def evaluate_links(plan, dem, metrics=None):
     """Reuse each terrain section across profiles; retain missing evidence."""
     nodes={n['id']:dict(n) for n in plan['nodes']}
     profiles={p['id']:p for p in plan['profiles']}
+    extended = 'propagation' in plan
+    metrics = metrics if metrics is not None else dict(profile_evaluations=0, pairs=[])
     for n in nodes.values():
+        if extended:
+            continue
         try:
             n['ground_m']=dem.sample(n['lat'],n['lon'])
         except ValueError as exc:
@@ -114,7 +122,7 @@ def evaluate_links(plan, dem):
     for pair in plan['pairs']:
         a,b=nodes[pair['a']],nodes[pair['b']]
         section=None
-        if a['ground_m'] is not None and b['ground_m'] is not None:
+        if not extended and a['ground_m'] is not None and b['ground_m'] is not None:
             try:
                 section=link_profile(a,b,dem,plan['origin_lat'],plan['origin_lon'],plan['profile_step_m'])
             except ValueError as exc:
@@ -123,7 +131,20 @@ def evaluate_links(plan, dem):
             p=profiles[ident]
             link=dict(a=a['id'],b=b['id'],profile_id=ident,technology=p['technology'],
                       distance_m=pair['distance_m'])
-            if section is None:
+            if extended:
+                try:
+                    v = environment.evaluate(a, b, plan, dem, p)
+                except ValueError as exc:
+                    reason = environment.unknown_reason(exc)
+                    if not reason:
+                        raise
+                    link.update(state='unknown', reason=reason, margin_db=None, rssi_dbm=None)
+                else:
+                    link.update({k:v[k] for k in ('rssi_dbm','margin_db','los','fresnel60','diffraction_db')})
+                    link.update(environment.result_details(v))
+                    link['state']='eligible' if v['margin_db']>=plan['margin_db'] else 'below_margin'
+                    environment.account(metrics, v, a['id'], b['id'], ident)
+            elif section is None:
                 link.update(state='unknown',reason='dem_unavailable',margin_db=None,rssi_dbm=None)
             else:
                 v=path_model(a,b,section,**p['settings'])
@@ -206,14 +227,19 @@ def evaluate_routes(plan, links):
     return result
 
 
-def evaluate(raw, profiles, dem, source_kind='gsi_dem'):
-    if source_kind not in ('gsi_dem','synthetic_test'):
+def evaluate(raw, profiles, dem, source_kind='gsi_dem', *, dataset_store=None):
+    raw = check_field(raw)
+    if source_kind not in environment.SOURCE_KINDS:
         raise ValueError('Invalid terrain source')
     plan=prepare(raw,profiles)
-    links=evaluate_links(plan,dem)
+    environment.preflight_plan(plan)
+    dem = environment.resolve(raw, dem, dataset_store)
+    source_kind = environment.actual_source(dem, source_kind)
+    metrics = dict(profile_evaluations=0, pairs=[])
+    links=evaluate_links(plan,dem,metrics)
     demands=evaluate_routes(plan,links)
     states=('predicted_feasible','unknown','below_margin','no_compatible_route')
-    return dict(schema=SCHEMA,source_kind=source_kind,plan=plan,links=links,demands=demands,
+    result = dict(schema=SCHEMA,source_kind=source_kind,plan=plan,links=links,demands=demands,
                 tiles=dict(getattr(dem,'provenance',{})),
                 summary=dict(demand_count=len(demands),link_count=len(links),
                              **{s:sum(d['state']==s for d in demands) for s in states}),
@@ -221,8 +247,9 @@ def evaluate(raw, profiles, dem, source_kind='gsi_dem'):
                     'link':'Symmetric hypothetical link budget; shared profile ID is a compatibility assumption, not proven interoperability.',
                     'route':'One representative route per eligible first-hop/profile, sorted by hops then bottleneck margin. No global optimum or route assignment.',
                     'demand':'Nominal application payload bits per second only; no overhead, aggregation, airtime, concurrency, capacity, or energy evaluation.',
-                    'unknown':'Missing DEM is unknown, not a failed link. Eligible does not imply a measured delivery probability.',
+                    'unknown':'Missing or ambiguous environment data is unknown, not a failed link. Eligible does not imply a measured delivery probability.',
                     'roles':'Observation and relay may forward between their declared profiles; bridging firmware and hardware availability are assumed, not verified. Mobile is a fixed-position snapshot.'})
+    return environment.decorate(result, raw, dict(profiles=profiles), dem, metrics)
 
 
 def main(argv=None):
@@ -231,6 +258,7 @@ def main(argv=None):
     parser.add_argument('--profiles',type=Path,help='Profile array; defaults to network_profiles in Field JSON')
     parser.add_argument('--cache',type=Path,default=Path('dem-cache'))
     parser.add_argument('--offline',action='store_true')
+    parser.add_argument('--environment-store',type=Path,default=environment.DEFAULT_STORE)
     parser.add_argument('--out',type=Path,required=True)
     parser.add_argument('--html',type=Path,help='Optional self-contained local visual report')
     args=parser.parse_args(argv)
@@ -241,7 +269,12 @@ def main(argv=None):
         prepare(raw,profiles)
         if args.out.exists() or (args.html and (args.html.exists() or args.html.resolve()==args.out.resolve())):
             raise ValueError('Output already exists or output paths coincide; choose new files')
-        report=evaluate(raw,profiles,create_dem(provider_ids(raw)[1],args.cache,args.offline))
+        dem = (environment.get_environment(raw,args.cache,args.offline,store=args.environment_store)
+               if environment.configured(raw) else create_dem(provider_ids(raw)[1],args.cache,args.offline))
+        try:
+            report=evaluate(raw,profiles,dem,dataset_store=args.environment_store)
+        finally:
+            environment.close(dem)
         args.out.parent.mkdir(parents=True,exist_ok=True)
         with args.out.open('x',encoding='utf-8') as f:
             json.dump(report,f,ensure_ascii=False,allow_nan=False,indent=2); f.write('\n')

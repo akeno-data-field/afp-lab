@@ -52,6 +52,19 @@
     return value && /^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}$/.test(value.run_id || '')
       && /^[a-f0-9]{64}$/.test(value.report_sha256 || '');
   }
+  function joinPredictions(report, prediction, sourceReference) {
+    if (prediction?.schema !== 'afp-observation-predictions-v2' || !Array.isArray(prediction.rows) || prediction.rows.length > 4000) throw Error('未対応の地点予測形式です。');
+    const ref = prediction.source_ref;
+    if (!ref || ref.run_id !== sourceReference.run_id || ref.report_sha256 !== sourceReference.report_sha256) throw Error('地点予測が別の実測を参照しています。');
+    const ids = new Set(report.rows.map(rowId)), byId = new Map();
+    for (const row of prediction.rows) {
+      if (!ids.has(row.row_id) || byId.has(row.row_id) || !row.prediction || typeof row.prediction !== 'object') throw Error('地点予測の行参照が不正です。');
+      const p = row.prediction;
+      if (!p.unknown && (!finite(p.rssi_dbm) || !finite(p.distance_m))) throw Error('地点予測の数値が不正です。');
+      byId.set(row.row_id, p);
+    }
+    return {...report, rows: report.rows.map(row => ({...row, prediction: byId.get(rowId(row)) || {unknown: 'mode_not_evaluated'}})), prediction_context: prediction.prediction_context};
+  }
   function trackSegments(report) {
     if (Array.isArray(report?.track_segments)) return report.track_segments;
     const segments = []; let segment = [], previous = null;
@@ -70,7 +83,7 @@
     let generation = 0;
     return {advance: () => ++generation, owns: ticket => ticket === generation};
   }
-  return {modes, names, finite, located, rowId, rowsFor, countRows, sameSource, frequencies, conditionMessages, validateReference, trackSegments, requestGate};
+  return {modes, names, finite, located, rowId, rowsFor, countRows, sameSource, frequencies, conditionMessages, validateReference, joinPredictions, trackSegments, requestGate};
 });
 
 (() => {
@@ -121,8 +134,24 @@
   style.textContent = `.so-panel{border:1px solid var(--line);border-radius:8px;padding:13px;margin:14px 0;background:#f8faf8}.so-panel>summary{font-size:14px}.so-panel>summary .small{font-weight:400;margin-left:8px}.so-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}.so-panel input[type=file]{font-size:12px}.so-conditions{margin-top:12px}.so-summary{font-weight:600;font-size:13px}.so-map-controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.so-map-controls>label:first-child{display:flex;gap:6px;align-items:center}.so-map-controls select{width:auto;min-width:140px;margin:0}.so-map-tools{display:block;background:#fafcf9}.so-map-tools p{margin:7px 0}.so-legend{display:flex;gap:12px;flex-wrap:wrap}.so-success{color:#176c58}.so-timeout{color:#a63f34}.so-error{color:#9a6317}.so-detail-head{display:flex;justify-content:space-between;gap:12px;align-items:center}.so-detail-head h3{margin:0}.so-inspector{border-top:1px solid var(--line);background:#f8faf8}.so-point-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}.so-point-values>div{padding:8px;border:1px solid var(--line);border-radius:6px;background:white}.so-point-values dt{font-size:11px;color:var(--muted)}.so-point-values dd{font-size:13px;margin:4px 0 0;font-weight:600}#soMismatch{color:#986018}#soRecorded,#soPredictionInput,#soPredictionContext{white-space:pre-wrap}@media(max-width:650px){.so-fields{grid-template-columns:1fr}.so-point-values{grid-template-columns:repeat(2,minmax(0,1fr))}}`;
   document.head.append(style);
 
-  let archive = null, sessions = [], run = null, selectedRow = null, sourceChoices = new Map(), sourcesKey = '', working = false;
+  let archive = null, sessions = [], run = null, predictionRun = null, joinedReport = null, selectedRow = null, sourceChoices = new Map(), sourcesKey = '', working = false;
   const gate = model.requestGate(), copy = value => JSON.parse(JSON.stringify(value));
+  let predictionGeneration = 0, lastPredictionKey = null;
+  const viewedReport = () => joinedReport || run?.report;
+  function predictionInputKey() {
+    const c = context();
+    return window.AFPEnvironment.stable([cfg?.nodes?.map(n => [n.id,n.lat,n.lon,n.antenna_m]), cfg?.geography, window.AFPEnvironment.activeInput(cfg), c.draftSource?.id, c.draftReceiverAntennaM ?? c.receiverAntennaM, eligibleProfiles()]);
+  }
+  function observePredictionInputs() {
+    let key; try { key = predictionInputKey(); } catch(_) { key = null; }
+    if (key !== lastPredictionKey) { lastPredictionKey = key; predictionGeneration++; }
+  }
+  function setPredictions(value) {
+    if (!run || !model.validateReference(value)) throw Error('地点予測の保存参照が不正です。');
+    joinedReport = model.joinPredictions(run.report, value.report, run); predictionRun = value;
+    renderReport(); drawCoverage();
+  }
+
   const modesIn = report => model.modes.filter(mode => report.rows.some(row => row.radio_mode === mode));
   const context = () => window.AFPCoverage?.overlayContext?.() || {};
   const mode = () => el('soMode').value;
@@ -212,7 +241,7 @@
     const operating = report.source_operating_state || 'unknown';
     el('soProvenance').textContent = `固定局の稼働：${{confirmed_on:'稼働を確認した（取り込み時の指定）',possibly_off:'停止していた可能性がある',unknown:'未確認'}[operating] || '未確認'}。応答なしは往復試験の結果です。数値のRSSIに置き換えません。TXの設定値・ドライバ上限は実測RF出力ではありません。`;
     const prediction = report.prediction_context;
-    el('soPredictionContext').textContent = !prediction ? '実測地点の予測はまだ計算していません。背景地図は格子中心の予測です。' : `地点予測：保存時の配置・条件による評価。${prediction.source_matches_measurement === true ? '関連付けた測定時の地点・高さと一致します。' : prediction.source_matches_measurement === false ? '測定時とは異なる配置案です。過去の実測との誤差は算出しません。' : '測定時の地点が未関連付けのため、過去の実測との誤差は算出しません。'}`;
+    el('soPredictionContext').textContent = !prediction ? '実測地点の予測はまだ計算していません。背景地図は格子中心の予測です。' : `地点予測：保存時の配置・環境条件による評価。現在の入力を変更しても保存値は変わりません。${prediction.source_matches_measurement === true ? '関連付けた測定時の地点・高さと一致します。' : prediction.source_matches_measurement === false ? '測定時とは異なる配置案です。過去の実測との誤差は算出しません。' : '測定時の地点が未関連付けのため、過去の実測との誤差は算出しません。'}`;
     const profile = eligibleProfiles()[0], current = c.draftSource;
     el('soPredictionInput').textContent = current && profile ? `次の地点予測：作業中の N${current.id} ${current.label || ''} / 高さ ${current.antenna_m ?? 2} m → ${c.draftReceiverAntennaM ?? c.receiverAntennaM} m / ${profile.id} / ${profile.settings.frequency_mhz} MHz / TX仮定 ${profile.settings.tx_dbm} dBm。表示中の背景が保存済みの条件であれば、別の評価になります。` : '地点予測には、作業中の基準地点と、この方式のプロファイルを一つ選んでください。';
     toolbar.hidden = !active(); renderPoint(); updateAvailability();
@@ -222,7 +251,7 @@
     name.textContent = label; text.textContent = value; row.append(name,text); el('soPointValues').append(row);
   }
   function renderPoint() {
-    const row = run?.report.rows.find(value => model.rowId(value) === selectedRow);
+    const row = viewedReport()?.rows.find(value => model.rowId(value) === selectedRow);
     inspector.hidden = !active() || !el('soShow').checked || !row || row.radio_mode !== mode();
     if (inspector.hidden) return;
     el('soPointHeading').textContent = `${model.names[row.radio_mode]} / ${when(row.utc)} / 経過 ${format(row.elapsed_ms / 1000,1,'秒')} / ${model.rowId(row)}`;
@@ -238,10 +267,11 @@
     if (p && !p.unknown) {
       metric('地点予測 RSSI（仮説）', format(p.rssi_dbm,1,' dBm'));
       metric('予測の距離', format(p.distance_m,0,' m'));
+      if (p.loss_breakdown) metric('予測の損失内訳', window.AFPEnvironment.lossText(p));
       const residual = p.observed_minus_hypothesis_db?.down;
-      if (model.finite(residual) && run.report.prediction_context?.source_matches_measurement === true) metric('固定局 → 測定側：実測 − 仮説', format(residual,1,' dB'));
+      if (model.finite(residual) && viewedReport().prediction_context?.source_matches_measurement === true) metric('固定局 → 測定側：実測 − 仮説', format(residual,1,' dB'));
       note += ' 地点予測は保存時の条件です。送信出力・アンテナ条件の仮定を含み、受信できた試行だけにRSSIがあります。';
-    } else if (p?.unknown) note += ' 地点予測なし：' + ({missing_coordinates:'位置記録なし',profile_frequency_mismatch:'測定と予測の周波数が異なる',dem_unavailable:'地形データなし',separation_under_1m:'基準点に近すぎる',mode_not_evaluated:'この方式は未評価',recorded_frequency_unknown:'測定時の周波数が不明',outside_field_extent:'地形計算範囲の外'}[p.unknown] || p.unknown) + '。';
+    } else if (p?.unknown) note += ' 地点予測なし：' + ({missing_coordinates:'位置記録なし',profile_frequency_mismatch:'測定と予測の周波数が異なる',dem_unavailable:'地形データなし',separation_under_1m:'基準点に近すぎる',mode_not_evaluated:'この方式は未評価',recorded_frequency_unknown:'測定時の周波数が不明',outside_field_extent:'地形計算範囲の外'}[p.unknown] || window.AFPEnvironment.reasonLabel(p.unknown)) + '。';
     else note += ' この実測地点の予測は未計算です。背景は格子中心の予測なので、数値の差には使っていません。';
     el('soPointNote').textContent = note + ' GNSS高度とアンテナの地上高は別の量です。';
   }
@@ -261,7 +291,7 @@
     if (!w || !h) return;
     if (canvas.width !== Math.round(w*dpr) || canvas.height !== Math.round(h*dpr)) {canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
     const ctx = canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
-    const report = run.report;
+    const report = viewedReport();
     if (track) {
       ctx.strokeStyle='#536b80';ctx.globalAlpha=.6;ctx.lineWidth=1.5;ctx.beginPath();
       for (const segment of model.trackSegments(report)) {
@@ -294,7 +324,7 @@
   }
   function fitReport() {
     if (!run) return;
-    const points = run.report.rows.filter(model.located).map(row=>[row.lat,row.lon]);
+    const points = viewedReport().rows.filter(model.located).map(row=>[row.lat,row.lon]);
     if (run.report.source) points.push([run.report.source.lat,run.report.source.lon]);
     if (!points.length) {info('位置情報のある測定がありません。測定件数と記録は保持しています。');return;}
     for (let z=18;z>=8;z--) {
@@ -308,7 +338,7 @@
     if (!model.validateReference(value) || value.report?.schema !== 'afp-observation-overlay-v1' || !Array.isArray(value.report.rows) || value.report.rows.length>4000) throw Error('保存済み実測の形式を確認してください。');
     const modes=modesIn(value.report);if (!modes.length) throw Error('表示できる通信方式がありません。');
     const old=mode(), displayed=context().displayedProfile?.technology;
-    run=value;selectedRow=null;
+    run=value;predictionRun=null;joinedReport=null;selectedRow=null;
     populateSources();el('soSource').value=run.report.source?'measured':'';
     el('soOperating').value=['unknown','confirmed_on','possibly_off'].includes(run.report.source_operating_state)?run.report.source_operating_state:'unknown';
     el('soMode').replaceChildren(...modes.map(m=>new Option(model.names[m],m)));
@@ -360,9 +390,13 @@
       const c=context(),source=c.draftSource,profiles=eligibleProfiles();
       if (!source || profiles.length!==1) throw Error('作業中の基準地点と、この方式のプロファイルを一つ選んでください。');
       request={run_id:run.run_id,report_sha256:run.report_sha256,config:makeConfig(false),source_id:source.id,antenna_m:c.draftReceiverAntennaM ?? c.receiverAntennaM,profiles:copy(profiles)};
+      window.AFPEnvironment.requireReady(request.config,profiles,{sourceIds:[source.id],receiver:true});
     } catch(error) {info(error.message,'error');return;}
-    await perform('選んだ方式の実測地点で予測しています…',()=>covPost('/api/observation/overlay-evaluate',request),response=>{
-      setRun(response,{syncMode:false});info('実測地点の予測を別の評価結果として保存しました。地点を選ぶと実測値と確認できます。','ok');
+    observePredictionInputs(); const generation = predictionGeneration, sourceReference = run;
+    await perform('選んだ方式の実測地点で予測しています…',()=>covPost('/api/observation-overlay/predict',request),response=>{
+      observePredictionInputs();
+      if (sourceReference !== run || generation !== predictionGeneration) { info('計算中に条件が変わりました。保存した地点予測は現在の入力に適用していません。'); return; }
+      setPredictions(response);info('元の実測を保持し、地点予測を別の評価結果として保存しました。','ok');
     });
   }
   async function bindSource() {
@@ -373,7 +407,7 @@
     });
   }
   function clear({quiet=false}={}) {
-    gate.advance();archive=null;sessions=[];run=null;selectedRow=null;
+    gate.advance();archive=null;sessions=[];run=null;predictionRun=null;joinedReport=null;selectedRow=null;
     el('soSession').replaceChildren(new Option('ZIPを選んでください',''));el('soPreview').textContent='';el('soMode').replaceChildren();
     renderReport();draw();if (!quiet) info('実測の表示を閉じました。保存した記録は「保存した実測を開く」から戻せます。');
   }
@@ -384,6 +418,18 @@
   function captureDisplay() {
     if (!run) return null;
     return {run_id:run.run_id,report_sha256:run.report_sha256,show:el('soShow').checked,track:el('soTrack').checked,mode:mode(),selectedRowId:selectedRow,expanded:panel.open};
+  }
+  function capturePredictions() {
+    return predictionRun ? {run_id: predictionRun.run_id, report_sha256: predictionRun.report_sha256} : null;
+  }
+  async function restorePredictions(value) {
+    if (!value) { predictionRun = null; joinedReport = null; renderReport(); return true; }
+    if (!run || !model.validateReference(value)) throw Error('地点予測の参照を確認してください。');
+    const ticket = gate.advance(), sourceReference = run;
+    const response = await covPost('/api/observation-overlay/prediction-open', {run_id:value.run_id,report_sha256:value.report_sha256});
+    if (!gate.owns(ticket) || run !== sourceReference) return false;
+    if (response.report_sha256 !== value.report_sha256) throw Error('保存された地点予測の内容が一致しません。');
+    setPredictions(response); return true;
   }
   async function restoreDisplay(value) {
     const ticket=gate.advance();
@@ -396,7 +442,7 @@
       setRun(response,{syncMode:false});
       if (modesIn(run.report).includes(value.mode)) el('soMode').value=value.mode;
       el('soShow').checked=value.show===true;el('soTrack').checked=value.track===true;panel.open=value.expanded===true;
-      selectedRow=run.report.rows.some(row=>model.rowId(row)===value.selectedRowId)?value.selectedRowId:null;
+      selectedRow=viewedReport().rows.some(row=>model.rowId(row)===value.selectedRowId)?value.selectedRowId:null;
       window.AFPCoverage?.showMeasuredOnly?.();
       renderReport();drawCoverage();info('作業に保存した実測への参照を確認して開きました。','ok');return true;
     } catch(error) {
@@ -425,11 +471,14 @@
   el('soDownload').onclick=()=>{
     if (!run) return;const blob=new Blob([JSON.stringify(run.report,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='field-observation-'+run.run_id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);
   };
+  const predictionDownload = document.createElement('button'); predictionDownload.type = 'button'; predictionDownload.textContent = '地点予測JSONを保存';
+  el('soDownload').after(predictionDownload);
+  predictionDownload.onclick = () => { if (!predictionRun) return info('地点予測を先に計算してください。'); const url=URL.createObjectURL(new Blob([JSON.stringify(predictionRun.report,null,2)+'\n'],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='observation-predictions-'+predictionRun.run_id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0); };
   const beforeDraw=drawCoverage;drawCoverage=function(){beforeDraw();draw();};
   const beforeSelect=selectCoveragePoint;selectCoveragePoint=function(pos){
     if (!active() || !el('soShow').checked) return beforeSelect(pos);
     const [x,y]=screen(pos.lat,pos.lon);let closest=null,distance=12;
-    for(const row of model.rowsFor(run.report,mode())) {
+    for(const row of model.rowsFor(viewedReport(),mode())) {
       if(!model.located(row))continue;const [a,b]=screen(row.lat,row.lon),d=Math.hypot(a-x,b-y);
       if(d<distance){closest=row;distance=d;}
     }
@@ -438,13 +487,13 @@
     inspector.scrollIntoView({block:'nearest'});
   };
   const beforeBusy=setBusy;setBusy=function(value){beforeBusy(value);updateAvailability();};
-  const beforeRefresh=refresh;refresh=function(){const result=beforeRefresh();populateSources();renderReport();return result;};
+  const beforeRefresh=refresh;refresh=function(){const result=beforeRefresh();observePredictionInputs();populateSources();renderReport();return result;};
   const beforeRead=readConfig;readConfig=function(...args){clear({quiet:true});return beforeRead(...args);};
   window.addEventListener('afp:coverage-change',()=>{
     const displayed=context().displayedProfile?.technology;
     if(run && displayed && modesIn(run.report).includes(displayed) && displayed!==mode()){el('soMode').value=displayed;selectedRow=null;}
-    renderReport();draw();
+    observePredictionInputs();renderReport();draw();
   });
-  window.AFPSurveyOverlay={open,clear,reset:()=>clear({quiet:true}),captureDisplay,restoreDisplay,state:()=>({run_id:run?.run_id || null,report_sha256:run?.report_sha256 || null,mode:mode(),active:active(),selectedRowId:selectedRow})};
+  window.AFPSurveyOverlay={open,clear,reset:()=>clear({quiet:true}),captureDisplay,restoreDisplay,capturePredictions,restorePredictions,state:()=>({run_id:run?.run_id || null,report_sha256:run?.report_sha256 || null,mode:mode(),active:active(),selectedRowId:selectedRow})};
   populateSources();updateAvailability();
 })();

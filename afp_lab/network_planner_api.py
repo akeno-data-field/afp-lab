@@ -12,18 +12,24 @@ from .network_optimize import evaluate as evaluate_optimization
 from . import network_design as design
 from .providers import create_dem, provider_ids
 from .terrain import link_profile, path_model
+from .field_config import check_field, encode_field_document
+from .formats import require_report
+from . import planning_environment as environment
 
 NETWORK_ROUTES = ('/api/network-plan', '/api/network-plan/restore', '/api/network-plan/profile', '/api/network-plan/flow', '/api/network-plan/capacity', '/api/network-plan/temporal', '/api/network-plan/optimize', '/api/network-plan/design')
 
 
 def get_dem(server, config, offline):
-    return (server.dem_factory() if server.dem_factory else
-            create_dem(provider_ids(config)[1], server.cache, offline))
+    config = check_field(config)
+    return environment.get_environment(config, server.cache, offline,
+        dem_factory=server.dem_factory, store=getattr(server, 'environment_store', environment.DEFAULT_STORE))
 
 
 def restore_link(report, src, dst, profile_id, dem, source_kind):
     """Recreate one saved link using its original ordering and terrain provenance."""
-    if report['source_kind'] != source_kind:
+    require_report(report, 'afp-network-plan')
+    environment.validate_report_model(report)
+    if report['source_kind'] != environment.actual_source(dem, source_kind):
         raise ValueError('Terrain source differs from saved network plan')
     if type(src) is not int or type(dst) is not int or src == dst or not isinstance(profile_id, str):
         raise ValueError('Invalid link identity')
@@ -36,14 +42,19 @@ def restore_link(report, src, dst, profile_id, dem, source_kind):
     nodes = {n['id']: n for n in plan['nodes']}
     a, b = dict(nodes[a_id]), dict(nodes[b_id])
     profile = next(p for p in plan['profiles'] if p['id'] == profile_id)
-    for n in (a, b):
-        n['ground_m'] = dem.sample(n['lat'], n['lon'])
-    section = link_profile(a, b, dem, plan['origin_lat'], plan['origin_lon'], plan['profile_step_m'])
-    result = path_model(a, b, section, **profile['settings'])
+    if 'propagation' in plan:
+        result = environment.evaluate(a, b, plan, dem, profile)
+        environment.validate_provenance(report['environment_snapshot'], dem.snapshot())
+        environment.validate_implementation(report['propagation_snapshot'], plan)
+    else:
+        for n in (a, b):
+            n['ground_m'] = dem.sample(n['lat'], n['lon'])
+        section = link_profile(a, b, dem, plan['origin_lat'], plan['origin_lon'], plan['profile_step_m'])
+        result = path_model(a, b, section, **profile['settings'])
     for key in ('distance_m', 'rssi_dbm', 'margin_db', 'los', 'fresnel60', 'diffraction_db'):
         if result[key] != saved[key]:
             raise ValueError('Link differs from frozen prediction; recalculate')
-    if source_kind == 'gsi_dem':
+    if report['source_kind'] == 'gsi_dem':
         actual = getattr(dem, 'provenance', {})
         if not actual or any(report['tiles'].get(k) != v for k, v in actual.items()):
             raise ValueError('DEM cache differs from saved network plan; recalculate')
@@ -53,14 +64,27 @@ def restore_link(report, src, dst, profile_id, dem, source_kind):
         d = result['distance_m']
         total = result['profile'][-1][0]
         result['profile'] = [[round(total-p[0], 3), *p[1:]] for p in reversed(result['profile'])]
+        for key in ('ground_profile', 'surface_profile', 'reference_profile'):
+            if result.get(key) is not None:
+                result[key] = [[round(total-p[0], 3), *p[1:]] for p in reversed(result[key])]
+        for key in ('physical_geometry', 'reference_geometry'):
+            if result.get(key):
+                result[key]['tx'], result[key]['rx'] = result[key]['rx'], result[key]['tx']
+        if result.get('loss_breakdown'):
+            loss = result['loss_breakdown']
+            loss['clutter_tx_db'], loss['clutter_rx_db'] = loss['clutter_rx_db'], loss['clutter_tx_db']
+        contexts = result.get('provenance', {}).get('terminal_contexts')
+        if contexts and 'tx' in contexts and 'rx' in contexts:
+            contexts['tx'], contexts['rx'] = contexts['rx'], contexts['tx']
         result['obstacle_m'] = round(d-result['obstacle_m'], 2)
         result['a'], result['b'] = src, dst
-    return dict(link=result, radio_profile=profile, source_kind=source_kind)
+    return dict(link=result, radio_profile=profile, source_kind=report['source_kind'])
 
 
 def saved_field(dest, report):
     """Return the saved inputs only when they still describe the frozen plan."""
-    field = json.loads((dest/'field.json').read_text(encoding='utf-8'))
+    environment.validate_report_model(report)
+    field = check_field(json.loads((dest/'field.json').read_text(encoding='utf-8')))
     if prepare(field, report['plan']['profiles']) != report['plan']:
         raise ValueError('Saved Field differs from frozen network plan')
     if field.get('network_profiles') != report['plan']['profiles']:
@@ -83,7 +107,7 @@ def handle(server, route, req):
             if actual != expected:
                 raise ValueError('Saved network plan differs from requested SHA-256')
             return dict(run_id=name, plan_sha256=actual, report=report,
-                        field=saved_field(dest, report), directory=str(dest.resolve()))
+                        field=encode_field_document(saved_field(dest, report)), directory=str(dest.resolve()))
         if route == '/api/network-plan/design':
             return handle_design(server, dest, report, req)
         if route == '/api/network-plan/flow':
@@ -95,13 +119,20 @@ def handle(server, route, req):
         if route == '/api/network-plan/optimize':
             return evaluate_optimization(report, req.get('model'), req.get('settings'))
         config = json.loads((dest/'field.json').read_text(encoding='utf-8'))
-        return restore_link(report, req['src'], req['dst'], req['profile_id'],
-                            get_dem(server, config, True), server.source_kind)
+        dem = get_dem(server, config, True)
+        try:
+            return restore_link(report, req['src'], req['dst'], req['profile_id'], dem, server.source_kind)
+        finally:
+            environment.close(dem)
     if route != '/api/network-plan':
         raise ValueError('Unknown network planning route')
-    config, profiles = req['config'], req['profiles']
-    prepare(config, profiles)  # reject invalid requests before constructing DEM
-    report = evaluate(config, profiles, get_dem(server, config, server.offline), server.source_kind)
+    config, profiles = check_field(req['config']), req['profiles']
+    environment.preflight_plan(prepare(config, profiles))
+    dem = get_dem(server, config, server.offline)
+    try:
+        report = evaluate(config, profiles, dem, server.source_kind)
+    finally:
+        environment.close(dem)
     return save_plan(server, config, report)
 
 
@@ -110,7 +141,7 @@ def save_plan(server, config, report):
     dest = server.output/'network'/name
     dest.mkdir(parents=True, exist_ok=False)
     frozen_config = dict(config, network_profiles=report['plan']['profiles'])
-    for filename, data in [('field.json', frozen_config), ('network-plan.json', report)]:
+    for filename, data in [('field.json', encode_field_document(frozen_config)), ('network-plan.json', report)]:
         (dest/filename).write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2)+'\n', encoding='utf-8')
     return dict(run_id=name, plan_sha256=design.fingerprint(report), report=report, directory=str(dest.resolve()))
 
@@ -142,7 +173,7 @@ def handle_design(server, dest, report, req):
         c,b=chain(req['parent']);result=design.temporal(report,c,b,req['selected'],req.get('settings'))
     elif action=='resume':
         artifacts=chain(req['stage_id']);field=saved_field(dest,report)
-        return dict(run_id=req['run_id'],plan_sha256=design.fingerprint(report),field=field,report=report,
+        return dict(run_id=req['run_id'],plan_sha256=design.fingerprint(report),field=encode_field_document(field),report=report,
                     directory=str(dest.resolve()),stages=[dict(stage_id=design.digest(a),artifact=a) for a in artifacts])
     elif action in ('preview','adopt'):
         artifacts=chain(req['stage_id'])
@@ -166,7 +197,7 @@ def handle_design(server, dest, report, req):
                   if action=='preview' else save_plan(server,field,subset))
         return dict(response,source_run_id=req['run_id'],source_plan_sha256=design.fingerprint(report),
                     stage_id=req['stage_id'],candidate_id=row['id'],adoptable=row['state']=='meets_model_conditions',
-                    field=field,candidate=row,routes=route['routes'],assignment=row['assignment'],
+                    field=encode_field_document(field),candidate=row,routes=route['routes'],assignment=row['assignment'],
                     settings=row['temporal_settings'],model=b['inputs']['model'])
     else:raise ValueError('Unknown design action')
     ident=design.digest(result);folder.mkdir(parents=True,exist_ok=True);path=folder/(ident+'.json')

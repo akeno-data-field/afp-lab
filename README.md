@@ -16,7 +16,7 @@ The Akeno Data Experimental Field in Hokuto, Yamanashi, Japan serves as our real
 
 ## Quick start
 
-You need Python 3.10+ and a browser. No additional packages, Node.js or radio hardware are needed. Run from the repository root (use `python3` if appropriate).
+You need Python 3.10+ and a browser. The bundled experiments and GSI terrain predictions need no additional packages, Node.js or radio hardware. Registered DEM/DSM data and ITU-R P.2108 use optional dependencies; see [environment data](docs/environment-data.md). Run from the repository root (use `python3` if appropriate).
 
 ```sh
 python -m afp_lab.planner --config configs/network_planning/example-field.json --open
@@ -29,6 +29,8 @@ Open the [sample layout](configs/network_planning/example-field.json) and try th
 3. **Compare and keep** — When needed, use **案を比べる** (Compare plans) to evaluate alternatives, preview them on the map and adopt one. **作業を保存** (Save workspace) lets you resume later.
 
 **For a single test station**, add **＋ 測定・設置地点**, open its coverage view, and use **実測を重ねる** to place Field Survey ZIP measurements over LoRa, ESP-NOW or LR predictions. Network roles, data demand and a registered mobile node are not required.
+
+**For installation conditions**, the **地形・周辺環境** panel selects terrain, registered DEM + DSM, or terrain + P.2108 terminal clutter. Registered elevation data may come from any region with suitable source information. Compare all three models under the same placement and radio conditions, retaining unavailable models and unknown points in the comparison. Antenna height is always measured above DEM ground. See [choosing a model](docs/usage.md#choose-the-installation-environment-and-propagation-model).
 
 If the browser does not open, visit <http://127.0.0.1:8765/>. Stop with `Ctrl+C`. Internet access is required for uncached background map and elevation data.
 
@@ -44,9 +46,10 @@ Work with the map and your equipment, opening evaluation tools only when needed.
 | Can the data reach a collector? | **配置を確認 / 経路・接続を調べる** (Check placement / inspect paths) — direct and relayed routes, link margins and terrain sections. |
 | Can the network carry the combined data? | **通信量・容量を確認 / 時間の評価へ** (Capacity / time evaluation) — incoming and outgoing flow, radio load, queues and delay. |
 | Which layout should we adopt? | **案を比べる** (Compare plans) — narrow equipment, route and operational alternatives in stages; preview and adopt evaluated representative plans. |
-| Do actual links match predictions? | **実測を重ねる** — import mixed Field Survey v1/v2/v3 ZIPs, select a session and radio, overlay measured points, and explicitly evaluate the actual positions. Detailed legacy LoRa loss analysis remains in the research tools. Standalone ATOM ESP-NOW CSV analysis is a [separate tool](docs/espnow-survey.md). |
+| How much does the environment assumption change the result? | **同じ条件で3モデルを比較** — compare coverage or network connectivity using terrain, DSM and P.2108 assumptions. Inspect the actual ray, reference ray and loss breakdown. |
+| Do actual links match predictions? | **実測を重ねる** — import mixed Field Survey v1/v2/v3 ZIPs, select a session and radio, overlay measured points, and explicitly evaluate the actual positions. New predictions are saved separately from the measurements. Detailed legacy LoRa loss analysis remains in the research tools. Standalone ATOM ESP-NOW CSV analysis is a [separate tool](docs/espnow-survey.md). |
 
-Evaluation inputs and results remain local and can be reproduced or inspected through JSON and CLI interfaces. Plan comparison presents trade-offs for human decisions, rather than choosing a single opaque optimum. See [network planning and optimization](docs/network-planning.md).
+Evaluation inputs and results remain local and can be inspected through JSON and CLI interfaces. Saved results record the selected model and data revision; recomputation requires matching data and implementation. Current Field exports identify `afp-field` schema version 2, and workspace exports use `afp-planner-workspace-v2`; readers reject unsupported versions. Plan comparison presents trade-offs for human decisions. See [network planning and optimization](docs/network-planning.md).
 
 ## Research and field validation
 
@@ -70,7 +73,7 @@ Compare ACKs, collisions and transmission timing across eight bundled scenarios.
 
 ### Current limitations
 
-- Connectivity predictions based on terrain and radio profiles are not calibrated against field measurements. Capacity and timing evaluations are modeled outcomes, not guarantees of reliable delivery.
+- Terrain, DSM and P.2108 predictions are not calibrated against field measurements. DSM represents an upper surface, while P.2108 represents terminal clutter statistically; neither establishes the loss of a particular building or predicts reflections and material penetration. Missing or ambiguous environment data remains unknown. Capacity and timing evaluations are modeled outcomes, not guarantees of reliable delivery.
 - AFP's E220-JP Field Survey firmware is a prototype. See [validation evidence](docs/validation.md) and the [firmware guide](firmware/README.md) for what has been verified. Dynamic routes, authenticated encryption, distributed time synchronization and regulatory compliance checking are not implemented. Do not rely on this software for safety-critical communication.
 - Different radio technologies do not necessarily interoperate directly. See the [physical implementation plan](docs/physical-implementation.md) for equipment and bridging assumptions.
 
@@ -79,6 +82,7 @@ Compare ACKs, collisions and transmission timing across eight bundled scenarios.
 | Document | Content |
 | --- | --- |
 | [User guide](docs/usage.md) · [Network planning](docs/network-planning.md) | UI, CLI, model assumptions, AI-friendly inputs and outputs |
+| [Registered environment data](docs/environment-data.md) | Region-independent DEM/DSM registration, height references, sampling and optional dependencies |
 | [Architecture](docs/architecture.md) · [Design evolution (EN)](docs/design-evolution.md) / [JA](docs/design-evolution.ja.md) | Implemented contracts and the history of design decisions |
 | [Protocol research](docs/protocol-research.md) · [Application research](docs/application-research.md) · [Physical implementation](docs/physical-implementation.md) | Research objectives and experiment plans |
 | [Field measurements](docs/observation-v08.md) · [ESP-NOW surveys](docs/espnow-survey.md) | Measurement records and comparison with predictions |

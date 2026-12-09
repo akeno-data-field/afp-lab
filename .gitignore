@@ -15,6 +15,7 @@ Thumbs.db
 /experiments/
 /prepared*/
 /dem-cache/
+/environment-data/
 /private/
 /local/
 /field-*.json

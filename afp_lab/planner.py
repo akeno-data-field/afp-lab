@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from .lab import validate, record_scenario, write_report
 from .recorder import collect, write_trace, read_trace
 from .terrain import prepare, xy, number
-from .field_config import check_field, load_field
+from .field_config import check_field, load_field, decode_field_document, encode_field_document
 from .coverage import plan as coverage_plan, compute as compute_coverage, inspect_cell
 from .providers import MAP_PROVIDERS, DEM_PROVIDERS, provider_ids, create_dem
 
@@ -16,6 +16,10 @@ from .observation_api import handle as handle_observation
 from .survey_overlay import OVERLAY_ROUTES, UPLOAD_ROUTES, handle as handle_survey_overlay
 from .radio_planner_api import RADIO_ROUTES, default_profiles, handle as handle_radio_comparison
 from .network_planner_api import NETWORK_ROUTES, handle as handle_network_plan
+from .environment_api import ENVIRONMENT_ROUTES, handle as handle_environment, capabilities as environment_capabilities, datasets as environment_datasets
+from .observation_predictions import PREDICTION_ROUTES, handle as handle_prediction
+from . import planning_environment as environment
+from . import __version__
 OBS_ROUTES = ('/api/observation/preview','/api/observation/import','/api/observation/profile','/api/observation/compare','/api/observation/list','/api/observation/open')
 LIMIT = 256_000
 OBS_LIMIT = 12_000_000
@@ -27,7 +31,8 @@ def check_config(raw):
     """Reject invalid layouts/plans before making any external DEM request."""
     if not isinstance(raw, dict) or 'terrain' in raw:
         raise ValueError('Use an unprepared geographic config, not prepared terrain JSON')
-    check_field(raw)
+    raw = check_field(raw)
+    environment.require_legacy_model(raw)
     s = copy.deepcopy(raw)
     geo = s.pop('geography', None)
     if not isinstance(geo, dict): raise ValueError('geography is required')
@@ -54,7 +59,7 @@ def save_json(path, data):
     path.write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False),encoding='utf-8')
 
 def run_layout(raw, dem, out, compare=False, interval=3.0, source_kind='gsi_dem'):
-    check_config(raw)
+    raw = check_config(raw)
     interval=number(interval,'comparison interval',.1,60)
     if type(compare) is not bool: raise ValueError('Invalid comparison flag')
     # One frozen terrain snapshot, shared by both schedules.
@@ -71,7 +76,7 @@ def run_layout(raw, dem, out, compare=False, interval=3.0, source_kind='gsi_dem'
             for m in alt['messages']:m['at']=0
             validate(alt);cases.append(alt)
     out.mkdir(parents=True,exist_ok=False)
-    save_json(out/'geography.json',raw)
+    save_json(out/'geography.json',encode_field_document(raw))
     results=[]
     for i,s in enumerate(cases,1):
         save_json(out/f'prepared-{i:02d}.json',s)
@@ -85,10 +90,11 @@ def run_layout(raw, dem, out, compare=False, interval=3.0, source_kind='gsi_dem'
 
 class PlannerServer(ThreadingHTTPServer):
     daemon_threads=True
-    def __init__(self, address, cache, output, offline=False, dem_factory=None, source_kind='gsi_dem', config=None):
+    def __init__(self, address, cache, output, offline=False, dem_factory=None, source_kind='gsi_dem', config=None, environment_store=None):
         self.config=copy.deepcopy(check_field(config)) if config is not None else read_template()
         self.cache=Path(cache); self.output=Path(output);self.offline=offline
         self.dem_factory=dem_factory; self.source_kind=source_kind
+        self.environment_store=Path(environment_store) if environment_store is not None else environment.DEFAULT_STORE
         self.token=secrets.token_hex(24); self.run_lock=threading.Lock()
         super().__init__(address, Handler)
     @property
@@ -110,11 +116,13 @@ class Handler(BaseHTTPRequestHandler):
         if p=='/multi_radio.js': return self._send(200,(WEB_ROOT/'multi_radio.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/survey_overlay.js': return self._send(200,(WEB_ROOT/'survey_overlay.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/network_planner.js': return self._send(200,(WEB_ROOT/'network_planner.js').read_bytes(),'text/javascript; charset=utf-8')
-        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js'):
+        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js', '/environment.js', '/environment_ui.js'):
             return self._send(200,(WEB_ROOT/p[1:]).read_bytes(),'text/javascript; charset=utf-8')
         if p=='/planner_workspace.css': return self._send(200,(WEB_ROOT/'planner_workspace.css').read_bytes(),'text/css; charset=utf-8')
         if p=='/api/radio-profiles':return self._json(200,default_profiles())
-        if p=='/api/config':return self._json(200,{'config':self.server.config,'token':self.server.token,'offline':self.server.offline,'map_providers':MAP_PROVIDERS,'dem_providers':DEM_PROVIDERS})
+        if p=='/api/config':return self._json(200,{'config':encode_field_document(self.server.config),'token':self.server.token,'offline':self.server.offline,'map_providers':MAP_PROVIDERS,'dem_providers':DEM_PROVIDERS})
+        if p=='/api/environment/capabilities':return self._json(200,environment_capabilities())
+        if p=='/api/environment/datasets':return self._json(200,environment_datasets(self.server))
         if re.fullmatch(r'/runs/[0-9TZ_-]+[a-f0-9]{8}/index\.html',p):
             f=self.server.output/p.split('/')[2]/'index.html'
             if f.is_file():return self._send(200,f.read_bytes(),'text/html; charset=utf-8')
@@ -123,18 +131,22 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or self.headers.get('Origin')!=self.server.origin or self.headers.get('X-AFP-Token')!=self.server.token:
             return self._json(403,{'error':'Local same-origin request required'})
         route=urlsplit(self.path).path
-        if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*OVERLAY_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES):return self._json(404,{'error':'Not found'})
+        if route not in ('/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*OVERLAY_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES,*ENVIRONMENT_ROUTES,*PREDICTION_ROUTES):return self._json(404,{'error':'Not found'})
         if self.headers.get_content_type()!='application/json':return self._json(415,{'error':'JSON required'})
         try:
             n=int(self.headers.get('Content-Length','0'))
             if not 1<=n<=(OBS_LIMIT if route in ('/api/observation/preview','/api/observation/import',*UPLOAD_ROUTES) else LIMIT):raise ValueError('Invalid request length')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Expected JSON object')
+            if 'config' in req:
+                req['config']=decode_field_document(req['config'])
             handler=None
             if route in OVERLAY_ROUTES:handler=handle_survey_overlay
             elif route in OBS_ROUTES:handler=handle_observation
             elif route in RADIO_ROUTES:handler=handle_radio_comparison
             elif route in NETWORK_ROUTES:handler=handle_network_plan
+            elif route in ENVIRONMENT_ROUTES:handler=handle_environment
+            elif route in PREDICTION_ROUTES:handler=handle_prediction
             if handler is not None:
                 if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
                 try:result=handler(self.server,route,req)
@@ -145,25 +157,27 @@ class Handler(BaseHTTPRequestHandler):
             if route=='/api/run':
                 raw=req['config'];check_config(raw)
             elif route=='/api/coverage':
-                raw=req['config'];coverage_plan(raw,req['coverage'])
+                raw=req['config'];environment.preflight_plan(coverage_plan(raw,req['coverage']),receiver=True)
             else:
                 ident=req['run_id']
                 if not isinstance(ident,str) or not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}',ident):raise ValueError('Invalid coverage run ID')
             if not self.server.run_lock.acquire(blocking=False):return self._json(409,{'error':'Another experiment is running'})
+            dem=None
             try:
                 if route=='/api/coverage/profile':
                     saved=json.loads((self.server.output/'coverage'/ident/'coverage.json').read_text(encoding='utf-8'))
-                    dem=self.server.dem_factory() if self.server.dem_factory else create_dem(provider_ids(saved['config'])[1],self.server.cache,True)
+                    config=decode_field_document(saved['config'])
+                    dem=environment.get_environment(config,self.server.cache,True,dem_factory=self.server.dem_factory,store=self.server.environment_store)
                     result=inspect_cell(saved['result'],req['row'],req['col'],dem)
                 else:
                     name=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-')+secrets.token_hex(4)
                     if route=='/api/coverage':
                         dest=self.server.output/'coverage'/name
                         print('Coverage:',name,flush=True)
-                        dem=self.server.dem_factory() if self.server.dem_factory else create_dem(provider_ids(raw)[1],self.server.cache,self.server.offline)
+                        dem=environment.get_environment(raw,self.server.cache,self.server.offline,dem_factory=self.server.dem_factory,store=self.server.environment_store)
                         result=compute_coverage(raw,req['coverage'],dem,self.server.source_kind,lambda done,total:print(f'Coverage: {done}/{total} cells',flush=True))
                         dest.mkdir(parents=True,exist_ok=False)
-                        save_json(dest/'coverage.json',{'config':raw,'request':req['coverage'],'result':result})
+                        save_json(dest/'coverage.json',{'config':encode_field_document(raw),'request':req['coverage'],'result':result})
                         result={'run_id':name,'directory':str(dest.resolve()),'result':result}
                     else:
                         dest=self.server.output/name
@@ -171,10 +185,14 @@ class Handler(BaseHTTPRequestHandler):
                         dem=self.server.dem_factory() if self.server.dem_factory else create_dem(provider_ids(raw)[1],self.server.cache,self.server.offline)
                         result=run_layout(raw,dem,dest,req.get('compare',False),req.get('interval',3),self.server.source_kind)
                         result.update(report_url=f'/runs/{name}/index.html',directory=str(dest.resolve()))
-            finally:self.server.run_lock.release()
+            finally:
+                environment.close(dem)
+                self.server.run_lock.release()
             return self._json(200,result)
         except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
-            return self._json(400,{'error':str(exc)})
+            error={'error':str(exc)}
+            if getattr(exc,'code',None):error['reason']=exc.code
+            return self._json(400,error)
     def log_message(self,fmt,*args):
         # Do not log coordinates or request bodies; report path contains only run ID.
         if not self.path.startswith('/api/config'):super().log_message(fmt,*args)
@@ -183,10 +201,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--port',type=int,default=8765);p.add_argument('--cache',type=Path,default=ROOT/'dem-cache');p.add_argument('--out',type=Path,default=ROOT/'experiments'/'planner');p.add_argument('--offline',action='store_true',help='Use cached DEM only (background map still needs browser network/cache)');p.add_argument('--open',action='store_true')
     p.add_argument('--config',type=Path,help='Field JSON to open at startup; default from configs/geography/catalog.json')
+    p.add_argument('--environment-store',type=Path,default=environment.DEFAULT_STORE,help='Local registered elevation datasets')
     a=p.parse_args()
     try:
-        with PlannerServer(('127.0.0.1',a.port),a.cache,a.out,a.offline,config=load_field(a.config)) as s:
-            print('AFP Map Planner v0.8 preview:',s.origin,flush=True);print('Ctrl+C to stop. DEM cache:',s.cache.resolve(),flush=True)
+        with PlannerServer(('127.0.0.1',a.port),a.cache,a.out,a.offline,config=load_field(a.config),environment_store=a.environment_store) as s:
+            print(f'AFP Map Planner v{__version__} preview:',s.origin,flush=True);print('Ctrl+C to stop. DEM cache:',s.cache.resolve(),flush=True)
             if a.open:webbrowser.open(s.origin)
             try:s.serve_forever()
             except KeyboardInterrupt:pass

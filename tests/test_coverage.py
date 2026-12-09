@@ -107,7 +107,8 @@ class TestCoverage(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as e:post('/api/coverage',payload,'invalid')
                 self.assertEqual(e.exception.code,403);e.exception.close()
                 result=post('/api/coverage',payload);self.assertEqual(result['result']['summary']['known'],12)
-                saved=json.loads((Path(result['directory'])/'coverage.json').read_text(encoding='utf-8'));self.assertEqual(saved['config'],raw);self.assertEqual(saved['result'],result['result'])
+                from afp_lab.field_config import decode_field_document
+                saved=json.loads((Path(result['directory'])/'coverage.json').read_text(encoding='utf-8'));self.assertEqual(decode_field_document(saved['config']),raw);self.assertEqual(saved['result'],result['result'])
                 profile=post('/api/coverage/profile',{'run_id':result['run_id'],'row':2,'col':4});self.assertEqual(profile['link']['rssi_dbm'],result['result']['cells'][2][4]['rssi_dbm'])
                 with self.assertRaises(urllib.error.HTTPError) as e:post('/api/coverage/profile',{'run_id':'../oops','row':2,'col':4})
                 self.assertEqual(e.exception.code,400);e.exception.close()

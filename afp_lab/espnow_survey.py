@@ -186,7 +186,9 @@ def add_predictions(report, raw, source_id, profiles, dem, source_kind='gsi_dem'
     from .radio_profiles import validate_profile
     from .coverage import missing_data
     from .field_config import check_field
-    check_field(raw)
+    from .planning_environment import require_legacy_model
+    raw = check_field(raw)
+    require_legacy_model(raw)
     node = next((n for n in raw['nodes'] if n['id']==source_id), None)
     if node is None:
         raise ValueError('Fixed station source ID not found')

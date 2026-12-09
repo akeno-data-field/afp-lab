@@ -295,3 +295,18 @@ test('workspace-supplied report copies and mismatched undo records cannot be res
   assert.equal(controller.snapshot().current, null); assert.equal(controller.snapshot().lastSuccessful, null);
   assert.equal(controller.snapshot().status, 'unevaluated');
 });
+
+test('versioned environmental reports preserve graph contracts and reject a different snapshot', () => {
+  const environment=require('../../afp_lab/web/environment.js'), request=input();environment.ensure(request.config);
+  request.config.environment.ground={kind:'registered_dem',dataset_id:'synthetic_pair',revision_sha256:'a'.repeat(64)};
+  request.config.environment.surface={kind:'dataset_surface'};request.config.propagation.model_id='surface-dominant-knife-edge-v1';
+  for(const p of request.profiles)request.config.propagation.extra_loss_policy[p.id]={settings:clone(p.settings),action:'omit',basis:'unspecified',note:''};
+  const result=response(request);result.report.schema='afp-network-plan-v2';result.report.source_kind='registered_raster';
+  result.report.plan.model=request.config.propagation.model_id;result.report.plan.environment=clone(request.config.environment);result.report.plan.propagation=clone(request.config.propagation);
+  result.assignment.plan_sha256=sha(result.report);
+  assert.equal(summarizeReport(result.report).counts.unknown,1);
+  const controller=create(),ticket=controller.begin(request);controller.accept(ticket,result);controller.finish(ticket);
+  const bad=clone(result);bad.report.plan.environment.ground.revision_sha256='b'.repeat(64);bad.assignment.plan_sha256=sha(bad.report);
+  const next=controller.begin(request);assert.throws(()=>controller.accept(next,bad),/environment/);
+  assert.throws(()=>summarizeReport({...result.report,schema:'afp-network-plan-v99'}),/schema/);
+});

@@ -123,7 +123,7 @@ function restoreFocus(focus){
   if(input?.closest('#pwOptionalNetwork'))optionalNetwork.open=true;
   input?.focus({preventScroll:true});
 }
-const issueNames={unknown:'地形情報不足',below_margin:'必要な余裕が不足',no_compatible_route:'対応方式のある経路なし',input:'設定を確認'};
+const issueNames={unknown:'環境情報不足',below_margin:'必要な余裕が不足',no_compatible_route:'対応方式のある経路なし',input:'設定を確認'};
 const issueAdvice={
  unknown:'地形データが不足しているため、接続できるか判断できません。評価条件のDEM設定とキャッシュを確認し、再確認してください。',
  below_margin:'設定した最低マージンを満たす経路がありません。位置・設置高さ・対応方式を見直すか、中継局を置いて試せます。',
@@ -146,14 +146,14 @@ function renderEvaluation(){
  el('pwEvaluationStatus').textContent=sitesOnly?'単局の到達範囲・実測を確認できます。':(titles[status]||titles.unevaluated)+(view.serverPending&&view.status!=='running'?' 変更前の計算が終わると、現在案を再確認できます。':'');
  const metrics=el('pwEvaluationMetrics');metrics.replaceChildren();
  if(status==='current'&&summary){
-  for(const [label,key] of [['接続見込み','predicted_feasible'],['地形情報不足','unknown'],['余裕不足','below_margin'],['互換経路なし','no_compatible_route']]){
+  for(const [label,key] of [['接続見込み','predicted_feasible'],['環境情報不足','unknown'],['余裕不足','below_margin'],['互換経路なし','no_compatible_route']]){
    const box=document.createElement('div'),value=document.createElement('strong'),caption=document.createElement('span');
    box.dataset.state=key;value.textContent=String(summary.counts[key]);caption.textContent=label;box.append(value,caption);metrics.append(box);
   }
  }
  const snap=state.snapshot(),active=snap.installedIds.size,inactive=(cfg.network?.nodes||[]).length-active,unconfigured=cfg.nodes.length-(cfg.network?.nodes||[]).length;
  let note=`現在案 ${active} 台${inactive?` / 今回未使用 ${inactive} 台`:''}${unconfigured?` / 測定・設置地点 ${unconfigured} 地点`:''}。`;
- if(status==='current')note+=` 最低マージン ${current.response.report.plan.margin_db} dB。${current.response.report.source_kind==='gsi_dem'?'地形に基づく未校正の予測':'人工テスト地形による確認（実地形ではありません）'}です。${view.downstream.adoptedTime?'選んだ案の設備・経路・条件を反映しています。':view.downstream.flow?'通信量・容量は現在の経路割当で集計しています。':'接続可能な候補経路の確認結果です。'}`;
+ if(status==='current')note+=` 最低マージン ${current.response.report.plan.margin_db} dB。${window.AFPEnvironment.sourceLabel(current.response.report.source_kind)+' / '+window.AFPEnvironment.summary(current.response.report.plan)}です。${view.downstream.adoptedTime?'選んだ案の設備・経路・条件を反映しています。':view.downstream.flow?'通信量・容量は現在の経路割当で集計しています。':'接続可能な候補経路の確認結果です。'}`;
  else if(status==='running')note+=' 計算中も編集できます。位置や条件を変えた場合、この計算結果は現在案へ反映しません。';
  else if(status==='error')note+=' '+(view.error?.message||'通信状態と評価条件を確認して、もう一度お試しください。');
  else if(status==='input')note+=' 下の項目から設定できます。未使用候補や単局の測定・設置地点は通信網の評価に含めません。';
@@ -241,7 +241,7 @@ function renderPrevious(view,status){
  el('pwPreviousNodes').replaceChildren();el('pwPreviousSummary').textContent='';
  if(!record)return;
  const r=record.response.report,s=record.summary;
- el('pwPreviousSummary').textContent=`確認時：発生源 ${s.total} 台 / 接続見込み ${s.knownFeasible} / 地形情報不足 ${s.counts.unknown} / 余裕不足 ${s.counts.below_margin} / 互換経路なし ${s.counts.no_compatible_route}。最低マージン ${r.plan.margin_db} dB。`;
+ el('pwPreviousSummary').textContent=`確認時：発生源 ${s.total} 台 / 接続見込み ${s.knownFeasible} / 環境情報不足 ${s.counts.unknown} / 余裕不足 ${s.counts.below_margin} / 互換経路なし ${s.counts.no_compatible_route}。最低マージン ${r.plan.margin_db} dB。`;
  for(const n of r.plan.nodes){const row=document.createElement('tr');for(const value of [`N${n.id} ${n.label||''}`,api.roles[n.role]||n.role,`${n.lat} / ${n.lon}`,`${n.antenna_m} m`,n.profiles.join(', ')]){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}el('pwPreviousNodes').append(row);}
 }
 function showInputIssues(){renderEvaluation();if(displayedIssues.length)selectIssue(displayedIssues[0]);else evaluationPanel.scrollIntoView({block:'nearest'});}
@@ -368,12 +368,12 @@ function configLoaded(decoded){
 function exportField(){
   const field=makeConfig(false);
   if(field.network&&!Object.hasOwn(field,'network_profiles')&&api.profiles().length)field.network_profiles=copy(api.profiles());
-  return state.exportField(field);
+  return window.AFPEnvironment.encodeField(state.exportField(field));
 }
 function exportSession(){
  const field=exportField(),settings=api.sessionState();
  return window.AFPPlannerSession.encode({field,installed_ids:[...state.installedIds],optional_candidate_ids:[...state.optionalCandidateIds],selected_id:state.selectedId,...settings,
-  observation_overlay:window.AFPSurveyOverlay?.captureDisplay()??null});
+  observation_overlay:window.AFPSurveyOverlay?.captureDisplay()??null,observation_predictions:window.AFPSurveyOverlay?.capturePredictions()??null});
 }
 async function loadDocument(raw){
  if(window.AFPPlannerSession.isWorkspace(raw)){
@@ -381,21 +381,22 @@ async function loadDocument(raw){
   const loaded=await pending;if(!loaded||generation!==documentGeneration)return false;
   if(saved.observation_overlay&&window.AFPSurveyOverlay)try{
     const restored=await window.AFPSurveyOverlay.restoreDisplay(saved.observation_overlay);
+    if(generation===documentGeneration&&restored&&saved.observation_predictions)await window.AFPSurveyOverlay.restorePredictions(saved.observation_predictions);
     if(generation===documentGeneration&&!restored)notice('配置は開きました。実測の保存結果を復元できませんでした。「保存済みの実測」から確認できます。',true);
   }catch(error){if(generation===documentGeneration)notice('配置は開きました。実測の参照を確認できません：'+error.message,true);}
   return generation===documentGeneration;
  }
  if(raw?.schema==='afp-network-design-workflow-v1')return api.loadDesignDocument(raw);
- if(raw?.schema==='afp-network-plan-v1')return api.openSavedReport(raw);
+ if(['afp-network-plan-v1','afp-network-plan-v2'].includes(raw?.schema))return api.openSavedReport(raw);
  if(raw?.schema&&String(raw.schema).startsWith('afp-planner-workspace'))throw Error('この作業JSONのバージョンには対応していません。');
- readConfig(raw);notice('Field JSONを開きました。機器と候補の設定を復元しました。接続は「配置を確認」から評価できます。');
+ window.AFPEnvironment.unwrapField(raw,{allowInternal:false});readConfig(raw);notice('Field JSONを開きました。機器と候補の設定を復元しました。接続は「配置を確認」から評価できます。');
 }
 function saveSession(){
- try{const data=exportSession(),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='workspace-'+(data.field.planner?.field_name||'field').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,60)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice('作業中の配置、比較の選択、評価の参照を保存しました。');}catch(error){notice(error.message,true);}
+ try{const data=exportSession(),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='workspace-'+(data.field.data.planner?.field_name||'field').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,60)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice('作業中の配置、比較の選択、評価の参照を保存しました。');}catch(error){notice(error.message,true);}
 }
 function focusSelectedOnMap(){if(editingBlocked())return;const node=cfg?.nodes.find(n=>n.id===selected);if(node)center=clampCenter({lat:node.lat,lon:node.lon});updateMap();map.scrollIntoView({block:'center'});notice('変更後の機器を地図で表示しています。接続の評価を更新するには「配置を確認」を押してください。');}
 function retainCandidates(field){
-  const value=copy(field),ids=new Set(value.nodes.map(n=>n.id)),active=new Set(value.network?.nodes.map(n=>n.id)||[]);
+  const value=window.AFPEnvironment.unwrapField(field),ids=new Set(value.nodes.map(n=>n.id)),active=new Set(value.network?.nodes.map(n=>n.id)||[]);
   const inactive=(cfg.network?.nodes||[]).filter(n=>ids.has(n.id)&&!active.has(n.id)&&!required(n));
   const eligible=new Set([...value.network.nodes,...inactive].filter(n=>['relay','observation'].includes(n.role)&&!n.demand).map(n=>n.id));
   value.planner={...value.planner,equipment:{schema:'afp-planner-equipment-v1',inactive_nodes:copy(inactive),optional_ids:[...state.optionalCandidateIds].filter(id=>eligible.has(id))}};

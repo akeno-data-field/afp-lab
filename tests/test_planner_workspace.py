@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from html.parser import HTMLParser
 from pathlib import Path
 
-from afp_lab.field_config import check_field
+from afp_lab.field_config import check_field, decode_field_document
 from afp_lab.network_plan import evaluate, prepare
 from afp_lab.planner import PlannerServer
 from afp_lab.paths import ROOT, WEB_ROOT
@@ -168,7 +168,7 @@ process.stdout.write(JSON.stringify({ exported, editing: cfg, decoded: api.decod
         with self.server(config=exported) as server:
             with urllib.request.urlopen(server.origin + '/api/config') as response:
                 loaded = json.load(response)
-            self.assertEqual(loaded['config'], exported)
+            self.assertEqual(decode_field_document(loaded['config']), exported)
             request = urllib.request.Request(
                 server.origin + '/api/network-plan',
                 data=json.dumps(dict(config=loaded['config'], profiles=profiles)).encode('utf-8'),
@@ -177,7 +177,7 @@ process.stdout.write(JSON.stringify({ exported, editing: cfg, decoded: api.decod
             with urllib.request.urlopen(request) as response:
                 evaluated = json.load(response)
             self.assertEqual(evaluated['report'], report)
-            saved = json.loads((Path(evaluated['directory'])/'field.json').read_text(encoding='utf-8'))
+            saved = decode_field_document(json.loads((Path(evaluated['directory'])/'field.json').read_text(encoding='utf-8')))
             self.assertEqual(saved['planner']['equipment'], equipment)
             self.assertIn(4, [node['id'] for node in saved['nodes']])
             self.assertNotIn(4, [node['id'] for node in saved['network']['nodes']])

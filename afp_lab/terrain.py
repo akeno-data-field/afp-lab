@@ -53,6 +53,10 @@ def link_profile(a,b,dem,lat0,lon0,step):
 
 def prepare(raw,dem: ElevationProvider,source_kind='gsi_dem'):
     """Freeze geography, profiles and model output in a portable scenario. No live lookups during run."""
+    from .formats import field_payload
+    from .planning_environment import require_legacy_model
+    raw = field_payload(raw)
+    require_legacy_model(raw)
     dem_provider_id(raw)
     s=copy.deepcopy(raw);geo=s.pop('geography'); nodes=s['nodes']
     if not 2<=len(nodes)<=20:raise ValueError('Terrain scenarios support 2..20 nodes')
