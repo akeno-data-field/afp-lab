@@ -93,8 +93,12 @@ def handle(server, route, req, *, progress=None):
                     from .coverage import plan
                     from .radio_coverage import requests, compare
                     options = req['coverage']
-                    plans = [plan(candidate, r) for r in requests(candidate, options, profiles)]
-                    if sum(p['profile_sample_count'] for p in plans) > environment.MAX_RADIO_EVALUATIONS:
+                    # GUI preflight checks model/data readiness, not a soft work
+                    # budget. Actual untracked runs still enforce the hard cap.
+                    allow_large = preflight_only or environment.interactive_progress(progress)
+                    plans = [plan(candidate, r, allow_large=allow_large)
+                             for r in requests(candidate, options, profiles, allow_large=allow_large)]
+                    if not allow_large and sum(p['profile_sample_count'] for p in plans) > environment.MAX_RADIO_EVALUATIONS:
                         raise ValueError('computation_limit: comparison exceeds 12 million profile samples')
                     for p in plans:
                         environment.preflight_plan(p, receiver=True)

@@ -164,6 +164,6 @@ class RegistryTests(unittest.TestCase):
             e=Explorer(t);builtin=e.profile('gsj-hyogo-dem-dsm');old=copy.deepcopy(builtin)
             old['data'].pop('review_metadata');e.save_profile(old)
             self.assertEqual(e.profile('gsj-hyogo-dem-dsm')['data']['review_metadata'],builtin['data']['review_metadata'])
-            self.assertNotIn('review_metadata',json.loads((e.root/'sources'/'gsj-hyogo-dem-dsm.json').read_text())['data'])
+            self.assertNotIn('review_metadata',json.loads((e.root/'sources'/'gsj-hyogo-dem-dsm.json').read_text(encoding='utf-8'))['data'])
             old['data']['decoder']['scale_m']=1
             self.assertNotIn('review_metadata',with_builtin_review(old,builtin)['data'])

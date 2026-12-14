@@ -36,7 +36,7 @@ python -m afp_lab.planner --config configs/geography/tatsuno-coverage.json --ope
 
 ブラウザが開かない場合は <http://127.0.0.1:8765/>。終了は `Ctrl+C`。未キャッシュの地図・標高の取得にはインターネット接続が必要です。UIは主に日本語です。
 
-**環境を詳しく考慮したい場合**は、地形のみから始め、P.2108による局周辺環境補正、またはDEM/DSMを登録して地表面・障害物推定へ進みます。[追加依存ライブラリと環境データ](docs/environment-data.md)、山梨県・兵庫県の提供元を収録した[Environment Data Explorer](docs/environment-explorer.md)を参照してください。4モデル比較は研究機能であり、精度の順位を保証しません。[操作ガイド](docs/usage.md)ではモデル選択、通信網設計、実測の重畳、保存方法を説明します。
+**環境を詳しく考慮したい場合**は、`python -m pip install -r requirements-environment.txt` で追加依存ライブラリを導入し、同じPython環境でPlannerを起動してください。**地形・周辺環境**で地域環境プロファイル（山梨県・兵庫県など）を選ぶと、到達範囲の計算に必要なDEM・DSM、DSM推定や4モデルの到達範囲比較では選択した建物・土地被覆も自動準備されます。取得済み・加工済みデータを再利用し、不足分は利用条件を確認して取得します。新しい自動管理データの標準品質方針はClampです。まず半径500m・格子間隔100mで試してください。範囲ごとにデータセットを命名・登録する必要はありません。[地域環境プロファイル](docs/regional-environment.md)、[操作ガイド](docs/usage.md)、[追加依存ライブラリと手動登録](docs/environment-data.md)を参照してください。4モデル比較は研究機能であり、精度の順位を保証しません。
 
 ## 知りたいことに応じて使う
 
@@ -48,7 +48,7 @@ python -m afp_lab.planner --config configs/geography/tatsuno-coverage.json --ope
 | 収集拠点までデータを運べるか | **配置を確認**／**経路・接続を調べる** — 中継を含む経路、通信余裕、地形断面 |
 | データが集中しても運べるか | **通信量・容量を確認**／**時間の評価へ** — 流入・流出、無線の負荷、送信待ち、遅延 |
 | どの配置案を採用するか | **案を比べる** — 設置候補・経路・運用条件を段階的に比較し、評価済みの代表案をプレビュー・採用 |
-| 環境の仮定で予測がどれだけ変わるか | **同じ条件で4モデルを比較** — 地形・P.2108・厳格DSM・障害物推定の仮定を比較。実アンテナの直線、計算用の参照線、損失内訳を確認 |
+| 環境の仮定で予測がどれだけ変わるか | **同じ条件で4モデルを比較** — 地形・P.2108・DSM上面回折・障害物推定の仮定を比較。実アンテナの直線、計算用の参照線、損失内訳を確認 |
 | 実際の通信は予測と一致するか | **実測を重ねる** — Field Survey v1/v2/v3混在ZIPから測定・方式を選び、実測点を重ねる。実際の測定位置での新しい予測を、元の実測とは別に保存する。従来のLoRa損失分析は研究用ツールに維持。単独のATOM ESP-NOW CSV評価は[別ツール](docs/espnow-survey.md) |
 
 評価条件と結果はローカルで管理し、JSONやCLIで検討できます。保存結果にはモデルとデータの版を記録し、再計算時には対応するデータと実装を確認します。現在のField出力は `afp-field` の `schema_version: 2`、作業保存は `afp-planner-workspace-v2` で識別し、読込側が未対応の版は拒否します。配置案の比較は、条件と得失を見て人が選ぶためのものです。詳細は[通信網設計・最適化](docs/network-planning.md)。
@@ -89,7 +89,7 @@ python -m afp_lab.lab --out experiments/demo --open
 
 ### 現在の限界
 
-- 地形・P.2108・厳格DSM・障害物推定による接続予測は実測校正前です。DSMは上面形状、P.2108は局周辺の代表的な環境補正です。障害物分類と損失は研究用仮説であり、特定の材質や反射・透過を含む完全な3D伝搬を確定しません。環境データの欠損や曖昧さは不明として残します。通信量・時間の評価もモデル上の結果であり、安定通信や配送を保証しません。
+- 地形・P.2108・DSM上面回折・障害物推定による接続予測は実測校正前です。DSMは上面形状、P.2108は局周辺の代表的な環境補正です。障害物分類と損失は研究用仮説であり、特定の材質や反射・透過を含む完全な3D伝搬を確定しません。必要な標高データの欠損や曖昧さは不明として残し、分類できない障害物には明示した高さベースの仮定を用います。Clampは推定用の補正であり、元データの精度を保証しません。地域データの自動準備は到達範囲（4モデル比較を含む）が対象で、接続性・実測地点予測は直近の固定リビジョンを利用します。通信量・時間の評価もモデル上の結果であり、安定通信や配送を保証しません。
 - AFPのE220-JP用Field Surveyファームウェアは試作です。実機での検証範囲は[検証記録](docs/validation.md)・[ファームウェア導入ガイド](firmware/README.md)を参照してください。動的経路、暗号化・認証、分散時刻同期、法規制の判定は未実装です。安全を要する通信に依存しないでください。
 - 異なる無線方式間の直接通信は保証されません。実機構成と中継の前提は[実機実装の研究計画](docs/physical-implementation.md)へ。
 
@@ -98,7 +98,8 @@ python -m afp_lab.lab --out experiments/demo --open
 | 資料 | 内容 |
 | --- | --- |
 | [操作ガイド](docs/usage.md)・[通信網設計・最適化](docs/network-planning.md) | UI、CLI、モデルの前提、AIフレンドリーな入出力 |
-| [環境データの登録](docs/environment-data.md)・[Environment Data Explorer](docs/environment-explorer.md) | 地域に依存しないDEM／DSM登録、高さの基準、サンプリング、追加の依存ライブラリ |
+| [地域環境プロファイル](docs/regional-environment.md)・[環境データキャッシュ](docs/managed-environment-cache.md)・[Clampと加工済みキャッシュ](docs/managed-clamp-cache.md) | 4種類のデータの自動準備、再利用、品質方針 |
+| [環境データの登録](docs/environment-data.md)・[Environment Data Explorer](docs/environment-explorer.md) | 手動登録、高さの基準、サンプリング、追加の依存ライブラリ |
 | [アーキテクチャ](docs/architecture.md)・[設計の進化（JA）](docs/design-evolution.ja.md) / [EN](docs/design-evolution.md) | 実装仕様と設計判断の歴史 |
 | [通信プロトコル](docs/protocol-research.md)・[アプリケーション](docs/application-research.md)・[実機実装](docs/physical-implementation.md) | 研究目標と実験計画 |
 | [Field Survey実測](docs/observation-v08.md)・[ESP-NOW実測](docs/espnow-survey.md) | 記録・予測比較の方法 |

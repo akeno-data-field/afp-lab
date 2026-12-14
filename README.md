@@ -36,7 +36,7 @@ The [Akeno coverage example](configs/geography/akeno-coverage.json) is another h
 
 If the browser does not open, visit <http://127.0.0.1:8765/>. Stop with `Ctrl+C`. Uncached GSI maps and elevation data require internet access. The UI is primarily Japanese.
 
-**When more environmental detail is needed:** start with terrain, add P.2108 terminal-environment assumptions, or register DEM/DSM data for surface and obstacle-aware models. Install optional dependencies as described in [environment data](docs/environment-data.md); the [Environment Data Explorer](docs/environment-explorer.md) includes Yamanashi and Hyogo source profiles. Four-model comparison is a research tool, not an accuracy ranking. [User guide](docs/usage.md) covers model choice, network planning, measured overlays and saving results.
+**When more environmental detail is needed:** install the optional dependencies with `python -m pip install -r requirements-environment.txt`, using the same Python interpreter to start Planner. Choose a regional environment profile (Yamanashi or Hyogo, for example) in **地形・周辺環境**. For coverage, Planner checks and prepares the required DEM/DSM and, for obstacle-aware estimation or four-model coverage comparison, the selected building and land-cover data. It reuses downloaded and processed assets, asks before downloading missing data, and uses Clamp as the default for new managed data. Start with 500 m / 100 m; there is no need to name and register a dataset for each new area. See [regional environment profiles](docs/regional-environment.md), [user guide](docs/usage.md), and [optional dependencies and manual registration](docs/environment-data.md). Four-model comparison is a research tool, not an accuracy ranking.
 
 ## Tools for the question at hand
 
@@ -48,7 +48,7 @@ Work with the map and your equipment, opening evaluation tools only when needed.
 | Can the data reach a collector? | **配置を確認 / 経路・接続を調べる** (Check placement / inspect paths) — direct and relayed routes, link margins and terrain sections. |
 | Can the network carry the combined data? | **通信量・容量を確認 / 時間の評価へ** (Capacity / time evaluation) — incoming and outgoing flow, radio load, queues and delay. |
 | Which layout should we adopt? | **案を比べる** (Compare plans) — narrow equipment, route and operational alternatives in stages; preview and adopt evaluated representative plans. |
-| How much does the environment assumption change the result? | **同じ条件で4モデルを比較** — compare terrain, P.2108, strict DSM and obstacle-aware hypotheses. Inspect the actual ray, reference ray and loss breakdown. |
+| How much does the environment assumption change the result? | **同じ条件で4モデルを比較** — compare terrain, P.2108, DSM upper-surface diffraction and obstacle-aware hypotheses. Inspect the actual ray, reference ray and loss breakdown. |
 | Do actual links match predictions? | **実測を重ねる** — import mixed Field Survey v1/v2/v3 ZIPs, select a session and radio, overlay measured points, and explicitly evaluate the actual positions. New predictions are saved separately from the measurements. Detailed legacy LoRa loss analysis remains in the research tools. Standalone ATOM ESP-NOW CSV analysis is a [separate tool](docs/espnow-survey.md). |
 
 Evaluation inputs and results remain local and can be inspected through JSON and CLI interfaces. Saved results record the selected model and data revision; recomputation requires matching data and implementation. Current Field exports identify `afp-field` schema version 2, and workspace exports use `afp-planner-workspace-v2`; readers reject unsupported versions. Plan comparison presents trade-offs for human decisions. See [network planning and optimization](docs/network-planning.md).
@@ -89,7 +89,7 @@ Compare ACKs, collisions and transmission timing across eight bundled scenarios.
 
 ### Current limitations
 
-- Terrain, P.2108, strict DSM and obstacle-aware predictions are not calibrated against field measurements. DSM represents an upper surface; P.2108 uses representative terminal context. Obstacle classes and their assumed losses are research hypotheses, not identification of materials or a full 3D reflection/penetration model. Missing or ambiguous environment data remains unknown. Capacity and timing evaluations are modeled outcomes, not guarantees of reliable delivery.
+- Terrain, P.2108, DSM upper-surface and obstacle-aware predictions are not calibrated against field measurements. DSM represents an upper surface; P.2108 uses representative terminal context. Obstacle classes and their assumed losses are research hypotheses, not identification of materials or a full 3D reflection/penetration model. Missing or ambiguous required elevation data remains unknown; missing classification uses an explicit height-only hypothesis. Clamp corrects DSM below DEM for estimation, not as a claim of source accuracy. Automatic regional preparation currently covers coverage and four-model coverage comparison; network and measured-point evaluation use the last selected fixed revisions. Capacity and timing evaluations are modeled outcomes, not guarantees of reliable delivery.
 - AFP's E220-JP Field Survey firmware is a prototype. See [validation evidence](docs/validation.md) and the [firmware guide](firmware/README.md) for what has been verified. Dynamic routes, authenticated encryption, distributed time synchronization and regulatory compliance checking are not implemented. Do not rely on this software for safety-critical communication.
 - Different radio technologies do not necessarily interoperate directly. See the [physical implementation plan](docs/physical-implementation.md) for equipment and bridging assumptions.
 
@@ -98,7 +98,8 @@ Compare ACKs, collisions and transmission timing across eight bundled scenarios.
 | Document | Content |
 | --- | --- |
 | [User guide](docs/usage.md) · [Network planning](docs/network-planning.md) | UI, CLI, model assumptions, AI-friendly inputs and outputs |
-| [Registered environment data](docs/environment-data.md) · [Environment Data Explorer](docs/environment-explorer.md) | Region-independent DEM/DSM registration, height references, sampling and optional dependencies |
+| [Regional environment profiles](docs/regional-environment.md) · [Managed elevation cache](docs/managed-environment-cache.md) · [Clamp and prepared cache](docs/managed-clamp-cache.md) | Automatic preparation of four data roles, cache and quality policies |
+| [Registered environment data](docs/environment-data.md) · [Environment Data Explorer](docs/environment-explorer.md) | Advanced manual registration, height references, sampling and optional dependencies |
 | [Architecture](docs/architecture.md) · [Design evolution (EN)](docs/design-evolution.md) / [JA](docs/design-evolution.ja.md) | Implemented contracts and the history of design decisions |
 | [Protocol research](docs/protocol-research.md) · [Application research](docs/application-research.md) · [Physical implementation](docs/physical-implementation.md) | Research objectives and experiment plans |
 | [Field measurements](docs/observation-v08.md) · [ESP-NOW surveys](docs/espnow-survey.md) | Measurement records and comparison with predictions |

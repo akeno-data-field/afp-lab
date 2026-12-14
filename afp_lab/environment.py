@@ -240,6 +240,8 @@ class EnvironmentContext:
             raise EnvironmentError('computation_limit', 'Run sample budgets must be integers >= 3')
         self.geometry_limit = geometry_limit
         self.evaluation_limit = evaluation_limit
+        # Only a scoped, tracked coverage run can confirm cumulative work.
+        self.interactive_budget = False
         self.metrics = {'geometry_samples': 0, 'profile_evaluations': 0,
                         'evaluated_links': 0, 'unknown_links': 0}
 
@@ -318,7 +320,7 @@ class EnvironmentContext:
             self.metrics['geometry_samples'] += sample_count
         if evaluation:
             self.metrics['profile_evaluations'] += sample_count
-        if self.geometry_remaining < 0 or self.evaluation_remaining < 0:
+        if not self.interactive_budget and (self.geometry_remaining < 0 or self.evaluation_remaining < 0):
             raise EnvironmentError('computation_limit', 'Environment run exceeded its sample budget',
                                    {**self.metrics, 'geometry_limit': self.geometry_limit,
                                     'evaluation_limit': self.evaluation_limit})

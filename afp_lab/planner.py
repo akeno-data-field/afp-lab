@@ -118,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
         if p=='/multi_radio.js': return self._send(200,(WEB_ROOT/'multi_radio.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/survey_overlay.js': return self._send(200,(WEB_ROOT/'survey_overlay.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/network_planner.js': return self._send(200,(WEB_ROOT/'network_planner.js').read_bytes(),'text/javascript; charset=utf-8')
-        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js', '/environment.js', '/environment_ui.js', '/calculation_progress.js'):
+        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js', '/environment.js', '/environment_ui.js', '/environment_cache.js', '/calculation_progress.js'):
             return self._send(200,(WEB_ROOT/p[1:]).read_bytes(),'text/javascript; charset=utf-8')
         if p=='/planner_workspace.css': return self._send(200,(WEB_ROOT/'planner_workspace.css').read_bytes(),'text/css; charset=utf-8')
         if p=='/api/radio-profiles':return self._json(200,default_profiles())
@@ -165,6 +165,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     with self.server.calculations.track(route,calculation_id) as progress:
                         result=handler(self.server,route,req,**({"progress":progress} if progress else {}))
+                        if route in ('/api/radio-comparison','/api/environment/compare') and progress:
+                            from .calculation_progress import record_timing
+                            record_timing(progress,result,self.server.output)
                 finally:self.server.run_lock.release()
                 # Complete the protected work before publishing its response. A client
                 # can send its next request as soon as the response bytes arrive.
@@ -172,7 +175,9 @@ class Handler(BaseHTTPRequestHandler):
             if route=='/api/run':
                 raw=req['config'];check_config(raw)
             elif route=='/api/coverage':
-                raw=req['config'];environment.preflight_plan(coverage_plan(raw,req['coverage']),receiver=True)
+                raw=req['config']
+                allow_large=calculation_id is not None and environment.configured(raw)
+                environment.preflight_plan(coverage_plan(raw,req['coverage'],allow_large=allow_large),receiver=True)
             else:
                 ident=req['run_id']
                 if not isinstance(ident,str) or not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}',ident):raise ValueError('Invalid coverage run ID')
@@ -198,6 +203,9 @@ class Handler(BaseHTTPRequestHandler):
                         dest.mkdir(parents=True,exist_ok=False)
                         save_json(dest/'coverage.json',{'config':encode_field_document(raw),'request':req['coverage'],'result':result})
                         result={'run_id':name,'directory':str(dest.resolve()),'result':result}
+                        if progress:
+                            from .calculation_progress import record_timing
+                            record_timing(progress,result,self.server.output)
                     else:
                         dest=self.server.output/name
                         print('Experiment:',name,flush=True)

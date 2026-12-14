@@ -14,7 +14,7 @@ from . import planning_environment as environment
 MAX_PROFILES = 8
 
 
-def requests(raw, request, profiles):
+def requests(raw, request, profiles, *, allow_large=False):
     """Validate every comparison before accessing elevation data."""
     raw = check_field(raw)
     if not isinstance(profiles, list) or not 1 <= len(profiles) <= MAX_PROFILES:
@@ -26,7 +26,7 @@ def requests(raw, request, profiles):
         raise ValueError('Duplicate radio profile id')
     result = [dict(request, radio_profile=p) for p in normalized]
     for req in result:
-        plan(raw, req)
+        plan(raw, req, allow_large=allow_large)
     return result
 
 
@@ -58,12 +58,14 @@ def compare(raw, request, profiles, dem, source_kind='gsi_dem', progress=None, *
 
 def compare_environment(raw, request, profiles, dem, source_kind, progress, store):
     """Evaluate radios at each cell while its native geometry is still cached."""
-    validated = requests(raw, request, profiles)
-    plans = [plan(raw, req) for req in validated]
+    allow_large = environment.interactive_progress(progress)
+    validated = requests(raw, request, profiles, allow_large=allow_large)
+    plans = [plan(raw, req, allow_large=allow_large) for req in validated]
     for p in plans:
         environment.preflight_plan(p, receiver=True)
     with environment.resolved(raw, dem, store) as context:
-        return _compare_resolved(raw, validated, plans, context, source_kind, progress)
+        with environment.interactive_coverage(context, progress, plans[0]):
+            return _compare_resolved(raw, validated, plans, context, source_kind, progress)
 
 
 def _compare_resolved(raw, validated, plans, dem, source_kind, progress):
@@ -98,12 +100,15 @@ def _compare_resolved(raw, validated, plans, dem, source_kind, progress):
                     summary['known'] += 1
                     summary['reachable'] += value['reachable']
                     summary['stable'] += value['margin_db'] >= p['stable_margin_db']
-                    environment.account(work, value, p['source']['id'], b['id'], p['radio_profile']['id'])
-            if sum(m['profile_evaluations'] for m in metrics) > environment.MAX_RADIO_EVALUATIONS:
+                    environment.account(work, value, p['source']['id'], b['id'], p['radio_profile']['id'],
+                                        interactive=getattr(dem, 'interactive_budget', False))
+            if (not getattr(dem, 'interactive_budget', False) and
+                    sum(m['profile_evaluations'] for m in metrics) > environment.MAX_RADIO_EVALUATIONS):
                 raise ValueError('computation_limit: radio comparison exceeds 12 million evaluations')
             done += 1
             if progress and (hasattr(progress,'phase') or done % 250 == 0 or done == plans[0]['cell_count']):
                 progress(done, plans[0]['cell_count'])
+            environment.coverage_step(dem, progress, plans[0], b)
     for report, req, work in zip(results, validated, metrics):
         report['tiles'] = dict(getattr(dem, 'provenance', {}))
         report['diagnostics'] = summarize(report['cells'])

@@ -62,7 +62,9 @@ def _restore_point_resolved(req, raw, dem, source_kind):
     a = saved['source']
     options = {k: saved[k] for k in ('radius_m', 'spacing_m', 'receiver_antenna_m',
                                      'stable_margin_db', 'radio_profile')}
-    p = plan(raw, dict(options, source_id=a['id']))
+    # Inspecting one frozen point is bounded by the per-link limit, not the
+    # cumulative size of the saved map. Keep all other plan validation.
+    p = plan(raw, dict(options, source_id=a['id']), allow_large='propagation' in saved)
     for k in p:
         if k == 'source':
             if any(a.get(key) != value for key, value in p[k].items()):
@@ -103,12 +105,13 @@ def handle(server, route, req, *, progress=None):
     if route != '/api/radio-comparison':
         raise ValueError('Unknown radio comparison route')
     raw, options, profiles = check_field(req['config']), req['coverage'], req['profiles']
-    validated = requests(raw, options, profiles)
-    samples = sum(plan(raw, p)['profile_sample_count'] for p in validated)
-    if samples > MAX_COMPARISON_SAMPLES:
+    allow_large = environment.configured(raw) and environment.interactive_progress(progress)
+    validated = requests(raw, options, profiles, allow_large=allow_large)
+    samples = sum(plan(raw, p, allow_large=allow_large)['profile_sample_count'] for p in validated)
+    if samples > MAX_COMPARISON_SAMPLES and not allow_large:
         raise ValueError('Comparison exceeds 12 million profile samples; reduce radius, increase spacing or select fewer profiles')
     for request in validated:
-        environment.preflight_plan(plan(raw, request), receiver=True)
+        environment.preflight_plan(plan(raw, request, allow_large=allow_large), receiver=True)
     dem = environment.get_environment(raw, getattr(server, 'cache', None), getattr(server, 'offline', False),
         dem_factory=server.dem_factory, store=getattr(server, 'environment_store', environment.DEFAULT_STORE))
     try:

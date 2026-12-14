@@ -138,10 +138,14 @@ def _sample_geometry(a, b, context, lat0, lon0, step, p, max_samples):
            canonical_digest(p['surface_sampling']))
     cached = context.cached_geometry(key)
     if cached is not None:
-        if len(cached['samples']) > min(max_samples, context.evaluation_remaining):
+        remaining = max_samples if context.interactive_budget else min(max_samples, context.evaluation_remaining)
+        if len(cached['samples']) > remaining:
             raise PropagationError('computation_limit', 'Cached link exceeds the remaining evaluation sample budget')
         return cached, True
-    max_samples = min(max_samples, context.geometry_remaining, context.evaluation_remaining)
+    # Retain the per-link hard safety cap; a confirmed cumulative budget
+    # is enforced cooperatively at completed coverage-cell boundaries.
+    if not context.interactive_budget:
+        max_samples = min(max_samples, context.geometry_remaining, context.evaluation_remaining)
     if max_samples < 3:
         raise PropagationError('computation_limit', 'Environment run has exhausted its sample budget', context.metrics)
     if p['model_id'] in (SURFACE_MODEL, OBSTACLE_MODEL):
@@ -348,8 +352,10 @@ def evaluate_link(a, b, dem, lat0, lon0, step, settings, *, environment=None,
                     path = classifier.path(a, b, lat0, lon0, d)
                     geometry['classification_path'] = path
                 path = geometry['classification_path']
-                context.classification_work += len(path.cuts) + len(geometry['obstacle_intervals'])
-                if context.classification_work > 4_000_000:
+                classification_count = len(path.cuts) + len(geometry['obstacle_intervals'])
+                context.classification_work += classification_count
+                if (classification_count > 4_000_000 or
+                        (not context.interactive_budget and context.classification_work > 4_000_000)):
                     raise PropagationError('computation_limit', 'Classification segment work limit exceeded; reduce area or profiles')
                 obstacle = evaluate_classified(geometry, p['obstacle_profile'], settings['frequency_mhz'],
                                                 actual_absolute, ground, hard_diffraction, wavelength, path)

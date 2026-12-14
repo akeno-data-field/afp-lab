@@ -17,7 +17,7 @@ MAX_SAMPLES=4_000_000
 MODEL='fspl-dominant-knife-edge-v1'
 
 
-def plan(raw,request):
+def plan(raw,request,*,allow_large=False):
     """Validate *before* accessing DEM. Accept one-node drafts, not just runnable scenarios."""
     raw = check_field(raw)
     if not isinstance(request,dict): raise ValueError('Coverage settings required')
@@ -53,7 +53,7 @@ def plan(raw,request):
             if d<=radius:
                 count+=1
                 if d>=1:samples+=max(2,math.ceil(d/step))+1
-    if count>MAX_CELLS or samples>MAX_SAMPLES:
+    if count>MAX_CELLS or (samples>MAX_SAMPLES and not allow_large):
         raise ValueError(f'Computation limit: {count} cells, {samples} profile samples; max {MAX_CELLS} cells / {MAX_SAMPLES} samples. Reduce radius or increase spacing/profile step.')
     # ensure the whole region is within geographic input bounds (including cell centres)
     for dx,dy in [(-radius,-radius),(radius,radius)]:
@@ -112,11 +112,12 @@ def cell_values(p,v):
 
 def compute(raw,request,dem,source_kind='gsi_dem',progress=None, *, dataset_store=None):
     raw = check_field(raw)
-    p=plan(raw,request)
+    p=plan(raw,request,allow_large=environment.configured(raw) and environment.interactive_progress(progress))
     environment.preflight_plan(p, receiver=True)
     if source_kind not in environment.SOURCE_KINDS:raise ValueError('Invalid terrain source')
     with environment.resolved(raw, dem, dataset_store) as context:
-        return _compute_resolved(raw, request, p, context, source_kind, progress)
+        with environment.interactive_coverage(context, progress, p):
+            return _compute_resolved(raw, request, p, context, source_kind, progress)
 
 
 def _compute_resolved(raw, request, p, dem, source_kind, progress):
@@ -142,10 +143,12 @@ def _compute_resolved(raw, request, p, dem, source_kind, progress):
                 else:
                     cells.append(cell_values(p,v));known+=1
                     if 'propagation' in p:
-                        environment.account(metrics, v, a['id'], b['id'], p.get('radio_profile', {}).get('id'))
+                        environment.account(metrics, v, a['id'], b['id'], p.get('radio_profile', {}).get('id'),
+                                            interactive=getattr(dem, 'interactive_budget', False))
                     reachable+=v['reachable'];stable+=v['margin_db']>=p['stable_margin_db']
             done+=1
             if progress and (hasattr(progress,'phase') or done%250==0 or done==p['cell_count']):progress(done,p['cell_count'])
+            environment.coverage_step(dem, progress, p, b)
         rows.append(cells)
     result=dict(schema='afp-coverage-v1',source_kind=source_kind,plan=p,cells=rows,
                 summary=dict(known=known,unknown=unknown,reachable=reachable,stable=stable),

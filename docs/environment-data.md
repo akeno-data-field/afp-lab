@@ -12,10 +12,25 @@ DEMは地面標高、DSMは建物・樹木・地形の上面標高として扱�
 解像度、水平CRSが一致することは登録条件ではありません。高さの単位と基準の整合を
 説明できることが必要です。解像度の細かさは測量精度や現在の現地状況の保証ではありません。
 
+For the normal automatic coverage workflow, choose a [regional environment
+profile](regional-environment.md). The following manual registration and
+sampling contracts also apply to fixed revisions. See [Clamp and prepared
+cache](managed-clamp-cache.md) for the new managed workflow.
+
 ## Install the optional dependency
 
 ```bash
 python -m pip install -r requirements-environment.txt
+```
+
+Install into the same Python environment that will run `afp_lab.planner`.
+For example, in an existing Windows virtual environment, replace `python` with
+its `Scripts/python.exe` in all commands. Verify the active interpreter and
+classification imports before starting:
+
+```sh
+python -m pip check
+python -c "import sys, rasterio, pmtiles, mapbox_vector_tile, shapely, pyproj; print(sys.executable)"
 ```
 
 The requirements file contains the optional raster, classification and native
@@ -119,11 +134,16 @@ The evaluation provider verifies registered file hashes when it is created.
 The obstacle-aware model uses registered DEM/DSM height and occupied path length
 with the selected diffraction engine. Without a classification layer it uses the
 Generic height-only hypothesis (or an explicitly selected hard sensitivity case).
-Optional classification is separate from elevation registration; it pins layer IDs
-and immutable revisions. In Explorer's **障害物分類**, use GSI building footprints,
-ESA WorldCover 2021 v200 categorical land cover, or a local polygon GeoJSON / integer
-GeoTIFF with documented classes and source terms. Select the registered layers in
-Planner's **障害物分類レイヤー（任意）**. The corresponding inputs are never inferred
+Classification data remains separate from elevation registration and pins layer
+IDs and immutable revisions. A regional profile prepares GSI BldA buildings and
+ESA WorldCover 2021 v200 land cover for DSM estimation or four-model coverage
+comparison (both enabled by default). WorldCover maps tree cover and mangrove to
+vegetation; other classes do not establish obstacle type. The two sources keep
+their native units. If classification acquisition is incomplete the UI requests
+explicit acceptance before using the selected height-only hypothesis. For manual
+layers use Explorer's **障害物分類** and Planner's fixed-revision mode with registered
+GSI footprints, WorldCover or local polygon GeoJSON / categorical integer GeoTIFF
+and documented source terms. The corresponding inputs are never inferred
 from the map background alone. Building footprints and land cover do not establish
 material properties, current occupancy or precise attenuation. Missing/unclassified
 areas remain height-only assumptions, not confirmed clear sky. Layer acquisition is
@@ -153,6 +173,22 @@ the final cancellation boundary. Previously saved results are never deleted.
 Other tools, including one-point profile inspection and observation import,
 retain their original request behavior.
 
+For tracked environment-aware GUI coverage, cumulative work thresholds
+(4 million geometry samples, 12 million profile evaluations, and 4 million
+classification work units) are pause-and-confirm checkpoints, not new hard
+per-run caps. At a completed cell boundary, continue to the next checkpoint,
+continue for the rest of the calculation (including later models), or cancel.
+The in-memory grid and bounded caches are retained; this is not a saved
+checkpoint or a background job. A paused worker cancels after five minutes
+without valid control contact. The estimate uses observed active time and
+nominal path-work weights for the current stage/model, not a deadline. Grid
+count, per-link limits, legacy/untracked paths and network limits remain hard.
+No automatic DSM coarsening takes place. Managed acquisition/preparation job
+JSON records wall-clock phases under `_explorer/jobs`; successful tracked
+calculations record a separate `calculation-timing.json` alongside results
+without changing their report hashes. Calculation timings include pause waits;
+preparation and RF timings are separate. See [prepared cache](managed-clamp-cache.md).
+
 ## Coverage, overlap and validity
 
 The order of each file list is the explicit overlap priority (`first-file`). A
@@ -171,19 +207,26 @@ interpolate the DSM or suppress a real height discrepancy. The public point DEM
 lookup uses the normal half-open pixel convention.
 
 Zero and negative elevations are valid. Masks, numeric NoData, NaN and infinity
-are missing. The importer never turns missing elevations into zero. At required
-path samples, a DSM below the DEM by more than `1e-6 m` produces
-`environment_inconsistent`. Smaller negative differences are absorbed as numeric
-rounding and flagged. Different sources can disagree even when their vertical
-reference matches; this strict check may therefore require an explicitly
-documented preprocessing decision. An arbitrary large tolerance is not applied.
+are missing. The importer never turns missing elevations into zero. Each v2
+registered revision freezes its quality policy. For new managed coverage and
+new Explorer imports, `clamp-v1` (Clamp) is the default: where both elevations
+are finite, use `max(DEM, DSM)` for the effective surface. A positive reversal
+up to `1e-6 m` is roundoff, up to 0.1 m is a small correction, and a larger
+reversal is a warning but remains usable. `research-clamp-v1` bounds correction
+by its explicitly documented maximum; `strict-v1` rejects beyond roundoff.
+Legacy revisions with implicit strict semantics and existing explicit policies
+are unchanged. For limited/strict policies, a reversal beyond the allowed
+amount produces `environment_inconsistent`. Quality reports and per-path flags
+retain counts and magnitude; source rasters are not rewritten. Clamp does not
+repair missing data, validate absolute vertical alignment, or establish source
+accuracy. See [policy and cache details](managed-clamp-cache.md).
 
 | Code | Meaning |
 | --- | --- |
 | `ground_nodata` | Ground is missing at an endpoint or required path sample |
 | `surface_nodata` | DSM coverage or a required surface cell is missing |
-| `environment_inconsistent` | A required DSM value is below the DEM beyond numeric rounding |
-| `endpoint_surface_ambiguous` | An actual antenna lies below the DSM upper surface |
+| `environment_inconsistent` | A required DSM value is below the DEM beyond the frozen strict/limited policy allowance |
+| `endpoint_surface_ambiguous` | In the DSM upper-surface model, an actual antenna lies below the DSM upper surface |
 | `geometry_resolution_failed` | CRS transformation or the configured path approximation failed |
 | `computation_limit` | Native-cell sampling would exceed the configured budget |
 | `dataset_unavailable`, `dataset_hash_mismatch` | A registered dataset is unavailable or has changed |
@@ -235,9 +278,11 @@ sided reference points) across models, up to 200,000 coordinate pairs and
 model-specific RF values or errors are shared. The request releases all
 readers and caches even when a model fails; ordinary single-model runs do
 not enable the cross-model batch cache.
-The maximum sample budget is checked while tracing and before collecting large
-arrays. Exceeding the budget returns an explicit error rather than silently
-coarsening the DSM. Close a provider after use or use it as a context manager.
+Hard per-link sample budgets are checked while tracing and before collecting
+large arrays. Exceeding a hard limit returns an explicit error rather than
+silently coarsening the DSM. Tracked environment-aware GUI coverage instead
+uses the cumulative checkpoints described above. Close a provider after use
+or use it as a context manager.
 Errors from a path evaluation include a `sample_count` work estimate, allowing a
 run to charge missing or inconsistent paths against its overall sample budget.
 

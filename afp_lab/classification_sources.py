@@ -127,7 +127,8 @@ def worldcover_names(bounds):
     return out
 
 
-def fetch_worldcover(store,bounds,layer_id,check,progress):
+def fetch_worldcover(store,bounds,layer_id,check,progress,*,max_download_bytes=512*1024**2):
+    if type(max_download_bytes) is not int or not 0<max_download_bytes<=512*1024**2:raise ValueError('Invalid WorldCover download budget')
     names=worldcover_names(bounds);docs=[];downloaded=0
     with tempfile.TemporaryDirectory() as td:
         for i,tile in enumerate(names):
@@ -139,7 +140,7 @@ def fetch_worldcover(store,bounds,layer_id,check,progress):
                     check();block=r.read(1024*1024)
                     if not block:break
                     size+=len(block);downloaded+=len(block)
-                    if size>MAX_BYTES or downloaded>512*1024**2:raise ValueError('WorldCover acquisition exceeds byte budget')
+                    if size>MAX_BYTES or downloaded>max_download_bytes:raise ValueError('WorldCover acquisition exceeds byte budget')
                     f.write(block)
             check();doc=register(store,p,layer_id=(layer_id+'-'+tile.lower()),role='land_cover',label='ESA WorldCover 2021 '+tile,
                      source=url,license='CC BY 4.0; '+WC_DOC,acquisition_period='2021 v200',code_map=WORLD_COVER,

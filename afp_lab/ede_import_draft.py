@@ -55,9 +55,11 @@ def prepare_import(value, lookup_profile, validate_policy):
     else:
         raise ValueError('Unsupported vertical reference mode')
     quality=fields(dataset.get('quality_policy',{}),('mode','small_difference_m','max_correction_m','reason'))
-    qmode=quality.get('mode','strict')
+    qmode=quality.get('mode','clamp')
     if qmode=='strict' and set(quality)<= {'mode'}:
         policy={'id':'strict-v1'}
+    elif qmode=='clamp' and set(quality)<= {'mode'}:
+        policy={'id':'clamp-v1'}
     elif qmode=='research_clamp':
         policy={'id':'research-clamp-v1','small_m':quality.get('small_difference_m',.1),
                 'max_m':quality.get('max_correction_m',.5),'reason':text(quality.get('reason',''),'quality reason')}
