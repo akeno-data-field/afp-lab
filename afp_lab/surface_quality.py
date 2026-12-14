@@ -17,7 +17,7 @@ def digest(value):
 def policy(value=None):
     if value is None:
         value = {'id': 'strict-v1'}
-    if not isinstance(value, dict) or value.get('id') not in ('strict-v1', 'research-clamp-v1'):
+    if not isinstance(value, dict) or value.get('id') not in ('strict-v1', 'research-clamp-v1', 'clamp-v1'):
         raise ValueError('Unsupported surface quality policy')
     if value.get('roundoff_epsilon_m', EPSILON) != EPSILON:
         raise ValueError('The roundoff epsilon is fixed for this policy version')
@@ -25,6 +25,14 @@ def policy(value=None):
     if value['id'] == 'strict-v1':
         if set(value) - set(result):
             raise ValueError('Unexpected strict quality policy parameter')
+        return result
+    if value['id'] == 'clamp-v1':
+        if set(value) - set(result) - {'small_m'}:
+            raise ValueError('Unexpected clamp quality policy parameter')
+        n = value.get('small_m', .1)
+        if type(n) not in (int, float) or not math.isfinite(n) or not EPSILON <= n <= 100:
+            raise ValueError('Clamp warning threshold must be finite and positive')
+        result['small_m'] = float(n)
         return result
     if set(value) - {'id', 'roundoff_epsilon_m', 'small_m', 'max_m', 'reason'}:
         raise ValueError('Unexpected research quality policy parameter')
@@ -50,7 +58,7 @@ def classify(ground, surface, p):
         return surface, 'normal', 0.
     if d <= EPSILON:
         return ground, 'roundoff', d
-    if p['id'] == 'research-clamp-v1' and d <= p['max_m']:
+    if p['id'] == 'clamp-v1' or (p['id'] == 'research-clamp-v1' and d <= p['max_m']):
         return ground, 'small' if d <= p['small_m'] else 'warning', d
     return None, 'inconsistent', d
 
@@ -97,9 +105,11 @@ def report(ground_entries, surface_entries, directory, p, *, file_limit=100_000_
                     codes[valid & (d <= 0)] = 0
                     codes[valid & (d > 0) & (d <= EPSILON)] = 1
                     codes[valid & (d > EPSILON)] = 4
-                    if p['id'] == 'research-clamp-v1':
+                    if p['id'] in ('clamp-v1','research-clamp-v1'):
                         codes[valid & (d > EPSILON) & (d <= p['small_m'])] = 2
-                        codes[valid & (d > p['small_m']) & (d <= p['max_m'])] = 3
+                        warning = valid & (d > p['small_m'])
+                        if p['id'] == 'research-clamp-v1':warning &= d <= p['max_m']
+                        codes[warning] = 3
                     stats['valid'] += int(valid.sum()); stats['nodata'] += int((~valid).sum())
                     for code, key in enumerate(('normal','roundoff','small','warning','inconsistent')):
                         stats[key] += int((codes == code).sum())

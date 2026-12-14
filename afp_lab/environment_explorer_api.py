@@ -45,6 +45,9 @@ def post(handler,route):
             if handler.headers.get_content_type()!='application/json' or not 1<=n<=256_000:raise ValueError('Bounded JSON request required')
             raw=json.loads(handler.rfile.read(n));action=raw['action']
             if action=='overview':result={'sources':e.profiles(),'datasets':list_datasets(e.store),'classification_layers':list_layers(e.store),'jobs':e.jobs(),'offline':e.offline}
+            elif action=='managed_sources':
+                from .regional_environment import sources
+                result={'sources':sources(e)}
             elif action=='classification_preview':result=classification_preview(e.store,raw['ref'],raw['bounds'])
             elif action=='preview_import':result=prepare_import(raw['draft'],e.profile,policy)
             elif action=='validate_profile':result={'profile':validate_profile(raw['profile'])}

@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import tempfile
+import time
 import threading
 import uuid
 import zipfile
@@ -218,10 +219,10 @@ class Explorer:
                 suffix=dest.suffix.lower();child=parts+list(rel.parts)
                 if suffix=='.zip':yield from self.extract(dest,dest.with_suffix('.members'),child,depth+1,budget,check)
                 elif suffix in ('.tif','.tiff'):yield dest,child
-    def inspect(self,args,check,progress):
+    def inspect(self,args,check,progress,*,defer_quality=False):
         inputs=args.get('inputs')
         if not isinstance(inputs,list) or not 1<=len(inputs)<=catalog.MAX_ASSETS:raise ValueError('Select input assets')
-        meta=args.get('metadata',{});p=policy(args.get('quality_policy'));key=uuid.uuid4().hex
+        meta=args.get('metadata',{});p=policy(args.get('quality_policy') if args.get('quality_policy') is not None else {'id':'clamp-v1'});key=uuid.uuid4().hex
         if meta.get('alignment_mode')=='profile_relative':
             suggested=review_metadata([self.get('inputs',selection['input_id']) for selection in inputs])
             if not suggested or any(meta.get(k)!=v for k,v in suggested.items() if k not in ('dataset_id','label')):
@@ -264,7 +265,7 @@ class Explorer:
                     'ground_files':[{'bounds_wgs84':v['bounds_wgs84'],'pixel_size':v['pixel_size']} for v in draft['ground_files']],
                     'surface_files':[{'bounds_wgs84':v['bounds_wgs84'],'pixel_size':v['pixel_size']} for v in draft['surface_files']]}
             # Full review with the same meter normalization that registration uses.
-            if ready:
+            if ready and not defer_quality:
                 review=stage/'review';review.mkdir();entries={}
                 try:
                     for kind in ('ground','surface'):
@@ -285,6 +286,21 @@ class Explorer:
         # Registration is atomic. Cancellation is checked before publication work.
         value=register_dataset(obj['draft'],self.store,quality_policy=obj['quality_policy'],source_assets=obj['source_assets'])
         return {'dataset':value}
+    def managed_status(self,args,check,progress):
+        from .environment_cache import status
+        return status(self,args,check,progress)
+    def managed_prepare(self,args,check,progress):
+        from .environment_cache import prepare
+        return prepare(self,args,check,progress)
+    def prepare_managed_dataset(self,chosen,entries,metadata,pol,check,progress):
+        from .managed_rasters import prepare
+        return prepare(self,chosen,entries,metadata,pol,check,progress)
+    def regional_status(self,args,check,progress):
+        from .regional_environment import status
+        return status(self,args,check,progress)
+    def regional_prepare(self,args,check,progress):
+        from .regional_environment import prepare
+        return prepare(self,args,check,progress)
     def classification(self,args,check,progress):
         from .classification_jobs import acquire
         return acquire(self,args,check,progress)
@@ -294,7 +310,7 @@ class Explorer:
                 return copy.deepcopy(self.job_io_errors[key])
             return self.get('jobs',key)
     def start(self,op,args):
-        if op not in ('query','download','inspect','register','classification'):raise ValueError('Unknown Explorer job')
+        if op not in ('query','download','inspect','register','classification','managed_status','managed_prepare','regional_status','regional_prepare'):raise ValueError('Unknown Explorer job')
         if not isinstance(args,dict):raise ValueError('Job arguments must be an object')
         key=self.new('jobs',{'format':'afp-ede-job','schema_version':1,'op':op,'args':args,'state':'queued','created_at':now()});return self.resume(key,initial=True)
     def resume(self,key,initial=False):
@@ -306,8 +322,17 @@ class Explorer:
             self.job_io_errors.pop(key,None);self.active[key]=event
             def check():
                 if event.is_set():raise Cancelled('Cancelled by user')
+            started=time.monotonic(); phase_started=started; phase_name='starting'; timings={}
+            job.update(phase='starting',fraction=None,phase_started_at=now(),attempt_started_at=now())
+            def close_phase():
+                timings[phase_name]=timings.get(phase_name,0.)+time.monotonic()-phase_started
             def progress(phase,fraction,message):
-                check();job.update(phase=phase,fraction=fraction,message=message,updated_at=now())
+                nonlocal phase_started,phase_name
+                check()
+                if phase!=phase_name:
+                    close_phase();phase_name=phase;phase_started=time.monotonic();job['phase_started_at']=now()
+                job.update(phase=phase,fraction=fraction,message=message,updated_at=now(),
+                           elapsed_s=round(time.monotonic()-started,2),phase_timing_s={k:round(v,2) for k,v in timings.items()})
                 with self.lock:atom(self.record('jobs',key),job)
             def run():
                 try:
@@ -315,6 +340,10 @@ class Explorer:
                 except Cancelled as exc:job.update(state='cancelled',message=str(exc))
                 except Exception as exc:job.update(state='failed',message=str(exc))
                 finally:
+                    close_phase();job['elapsed_s']=round(time.monotonic()-started,2)
+                    job['phase_timing_s']={k:round(v,2) for k,v in timings.items()}
+                    if job['state']=='complete' and job['op'] in ('managed_status','managed_prepare','regional_status','regional_prepare'):
+                        job['result']['timing']={'elapsed_s':job['elapsed_s'],'phases_s':job['phase_timing_s'].copy()}
                     job['updated_at']=now()
                     with self.lock:
                         try:

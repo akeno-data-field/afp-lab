@@ -1,0 +1,20 @@
+/* DOM-free tests of the actual Planner regional cache helper. */
+'use strict';
+const assert=require('node:assert/strict');
+global.window={AFPEnvironment:{modelId:c=>c.model,stable:v=>JSON.stringify(v)}};
+require('../afp_lab/web/environment_cache.js');
+const m=window.AFPEnvironmentCache;
+const disabled={building:null,land_cover:null};
+assert.deepEqual(m.classificationSources({model:'fspl-dominant-knife-edge-v1'}),disabled);
+assert.deepEqual(m.classificationSources({model:'surface-dominant-knife-edge-v1'}),disabled);
+assert.deepEqual(m.classificationSources({model:'terrain-p2108-height-v1'}),disabled);
+assert.deepEqual(m.classificationSources({model:'obstacle-aware-hybrid-v1'}),m.CLASS_IDS);
+assert.deepEqual(m.classificationSources({model:'fspl-dominant-knife-edge-v1'},true),m.CLASS_IDS);
+assert.deepEqual(m.classificationSources({model:'obstacle-aware-hybrid-v1',planner:{environment_classification_sources:{...m.CLASS_IDS,building:null}}}),{...m.CLASS_IDS,building:null});
+const ok={available:2,cached:2,published_footprint_fraction:1};
+const status={pairs:2,cached_pairs:2,unpaired_assets:0,warnings:[],roles:{ground:ok,surface:ok},classification:{building:{enabled:true,required:5,cached:5,issue:null},land_cover:{enabled:true,required:1,cached:1,issue:null}}};
+assert.equal(m.fullyCached(status),true);
+assert.equal(m.fullyCached({...status,classification:{...status.classification,building:{enabled:true,required:5,cached:4,known_absent:1,issue:null}}}),false);
+assert.equal(m.fullyCached({...status,classification:{...status.classification,building:{enabled:true,required:0,cached:0,issue:'budget'}}}),false);
+assert.equal(m.fullyCached({...status,classification:{...status.classification,building:{enabled:false,required:0,cached:0}}}),true);
+console.log('PASS: regional model-role selection and cached confirmation (10 assertions)');

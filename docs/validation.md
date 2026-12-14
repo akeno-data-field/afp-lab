@@ -1,5 +1,44 @@
 # Validation and evidence / 検証記録
 
+## Managed regional environment and coverage validation (2026-12-14)
+
+Operator-local checks on Windows (Python 3.14 virtual environment) after the
+coverage continuation, elevation-cache, Clamp/prepared-cache and regional
+profile updates:
+
+- The targeted command below completed **60 tests in 9.694 s, OK**, including
+  native raster and classification fixtures, provider-version/cache behavior,
+  incremental preparation, quality policy, timing, and HTTP progress/cancel
+  regression checks. The earlier 26-test run had a CP932 decode error in an
+  existing test; that test was corrected to read UTF-8 and passed subsequently.
+- A–D (small-area and incremental DSM estimation trials) were reported to work
+  as expected. E (2 km radius, 50 m grid, LoRa, DSM estimation) completed under
+  Clamp; its map showed promising qualitative agreement with surveyed response
+  and nonresponse locations. It is not a calibrated or quantitative accuracy
+  result, and the prior strict run is not a same-workload performance baseline.
+- F–J (regional automatic preparation, repeat use, wider area, DSM-only and
+  four-model coverage comparison) were reported successful after restarting
+  Planner with the same virtual-environment Python used for dependencies. An
+  earlier attempt failed to import `mapbox_vector_tile` because a different
+  interpreter was used. The missing-classification dialog was displayed rather
+  than silently accepting that failure. The status screen recognized existing
+  elevation and WorldCover data; old clipped building registrations were not
+  migrated into the new full-tile cache.
+
+```sh
+python -m unittest -v tests.test_regional_environment tests.test_classification_next tests.test_environment_cache tests.test_managed_clamp tests.test_environment_explorer tests.test_calculation_progress
+```
+
+The local standalone `tests/test_regional_environment_ui.js` test was not run
+because Node.js was unavailable; browser interaction was tested by the operator.
+The targeted command above is not the entire repository regression suite or a
+hosted CI run; it does not include the dedicated coverage-budget integration
+modules. Deprecation warnings from Shapely/Affine were observed without test
+failures. Before release, run the remaining [release checks](publishing.md).
+No exact private station coordinates, raw tracks, data hashes or timing files
+are included here. RF-path profiling/optimization and quantitative comparison
+at actual measured coordinates remain open research tasks.
+
 ## Consolidated environment and Planner validation (2026-12-09)
 
 The operator completed the Yamanashi and Hyogo data acquisition, registration,
@@ -101,6 +140,6 @@ python -m afp_lab.lab --collect experiments/regression/traces/01 experiments/reg
 
 Earlier original [test logs and design notes](history/README.md) retain the historical verification status at the time of each prototype. The later Windows run supersedes the old v0.7 statement that live GSI and Windows were unverified. Neither the browser fixture nor Windows operation establishes measured radio performance.
 
-## Not validated
+## Earlier hardware validation limitations
 
-The AFP firmware and E220 UART adapter are implemented, but their physical operation has not been verified: no RF bench calibration of timing, receive framing, sensitivity, energy or regulatory compliance; no actual GNSS, microSD or battery-power integration test with this firmware; no field measurements, statistical coverage confidence, real time synchronization, long-term equipment endurance or disaster-use readiness. macOS and Raspberry Pi OS are plausible Python targets but not verified here. Source investigation, native tests and cross-compilation are separate from measured hardware behavior. The planner is local research software, not a hardened public network service.
+The earlier prototype evidence did not establish full physical verification of the AFP firmware and E220 UART adapter: no RF bench calibration of timing, receive framing, sensitivity, energy or regulatory compliance; no actual GNSS, microSD or battery-power integration test with this firmware; no quantitative RF field validation, statistical coverage confidence, real time synchronization, long-term equipment endurance or disaster-use readiness at that stage. Later survey overlays and the December 14 software/field checks above provide operational and qualitative evidence, not hardware certification or calibrated prediction accuracy. macOS and Raspberry Pi OS are plausible Python targets but not verified here. Source investigation, native tests and cross-compilation are separate from measured hardware behavior. The planner is local research software, not a hardened public network service.

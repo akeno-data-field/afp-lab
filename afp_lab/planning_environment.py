@@ -1,5 +1,6 @@
 """Environment integration shared by planners, without changing radio profiles."""
 import copy
+import math
 from contextlib import contextmanager
 from .paths import ROOT
 from .formats import field_document, producer
@@ -64,6 +65,42 @@ def resolved(config, dem, store=None):
     finally:
         if resource is not dem:
             close(resource)
+
+
+def interactive_progress(progress):
+    """Legacy callbacks and untracked API/CLI calls keep their hard limits."""
+    return callable(getattr(progress, 'begin_coverage', None)) and callable(getattr(progress, 'coverage_step', None))
+
+
+@contextmanager
+def interactive_coverage(dem, progress, plan):
+    # Scope the opt-in to this specific resolved environment and coverage run.
+    # Do not relax unrelated one-link inspections, CLI or network calculations.
+    if not (interactive_progress(progress) and hasattr(dem, 'interactive_budget')
+            and 'propagation' in plan):
+        yield
+        return
+    previous = dem.interactive_budget
+    progress.begin_coverage(plan['profile_sample_count'] + plan['cell_count'],
+                            dem.geometry_limit, dem.evaluation_limit)
+    dem.interactive_budget = True
+    try:
+        yield
+    finally:
+        dem.interactive_budget = previous
+
+
+def coverage_step(dem, progress, plan, receiver):
+    if not (getattr(dem, 'interactive_budget', False) and interactive_progress(progress)):
+        return
+    a = plan['source']
+    distance = math.hypot(receiver['x'] - a['x'], receiver['y'] - a['y'])
+    # Same nominal work as plan(), plus a unit per cell. It is a time-estimate
+    # weight, not a substitute for exact native DSM work accounting.
+    units = 1 if distance < 1 else max(2, math.ceil(distance / plan['profile_step_m'])) + 2
+    progress.coverage_step(geometry=dem.metrics['geometry_samples'],
+                           evaluation=dem.metrics['profile_evaluations'],
+                           classification=dem.classification_work, units=units)
 
 
 def get_environment(config, cache, offline=False, *, dem_factory=None, store=None, shared_raster=None):
@@ -155,14 +192,14 @@ def decorate(report, config, request, dem, metrics=None):
     return report
 
 
-def account(metrics, value, a, b, profile_id=None):
+def account(metrics, value, a, b, profile_id=None, *, interactive=False):
     count = value.get('sample_count', len(value.get('profile', [])))
     metrics['profile_evaluations'] = metrics.get('profile_evaluations', 0) + count
     metrics['geometry_samples'] = metrics.get('geometry_samples', 0) + (0 if value.get('geometry_reused') else count)
     metrics.setdefault('pairs', []).append(dict(a=a, b=b, profile_id=profile_id, sample_count=count))
-    if metrics['profile_evaluations'] > MAX_RADIO_EVALUATIONS:
+    if not interactive and metrics['profile_evaluations'] > MAX_RADIO_EVALUATIONS:
         raise ValueError('computation_limit: more than 12 million propagation evaluations; reduce area or profiles')
-    if metrics['geometry_samples'] > MAX_ENVIRONMENT_SAMPLES:
+    if not interactive and metrics['geometry_samples'] > MAX_ENVIRONMENT_SAMPLES:
         raise ValueError('computation_limit: more than 4 million environment samples; reduce area or profiles')
 
 

@@ -218,7 +218,8 @@ def _normalise_file(entry, destination, *, allow_empty=False):
     return result
 
 
-def register_dataset(manifest, store, *, quality_policy=None, source_assets=None):
+def register_dataset(manifest, store, *, quality_policy=None, source_assets=None,
+                     _normalizer=None, _quality_reporter=None):
     """Freeze independent native grids in one documented vertical reference."""
     if isinstance(manifest, (str, Path)):
         manifest = json.loads(Path(manifest).read_text(encoding='utf-8-sig'))
@@ -235,8 +236,9 @@ def register_dataset(manifest, store, *, quality_policy=None, source_assets=None
                        'processing': {'algorithm': 'native-grid-metre-copy-v1', 'resampling': 'none',
                                       'rasterio_version': _rasterio().__version__,
                                       'gdal_version': _rasterio().__gdal_version__}})
+        normalizer = _normalizer or _normalise_file
         for kind in ('ground', 'surface'):
-            result[f'{kind}_files'] = [_normalise_file(entry, temporary / f'{kind}-{i:04d}.tif', allow_empty=quality_policy is not None)
+            result[f'{kind}_files'] = [normalizer(entry, temporary / f'{kind}-{i:04d}.tif', allow_empty=quality_policy is not None)
                                       for i, entry in enumerate(manifest.get(f'{kind}_files', []))]
         bounds = [entry['bounds_wgs84'] for entry in result['ground_files'] + result['surface_files']]
         result['bounds_wgs84'] = [min(b[0] for b in bounds), min(b[1] for b in bounds),
@@ -244,7 +246,7 @@ def register_dataset(manifest, store, *, quality_policy=None, source_assets=None
         if quality_policy is not None:
             from .surface_quality import SCHEMA_V2, FEATURES, SAMPLING_V2, policy, report
             p = policy(quality_policy)
-            quality_report, quality_assets = report(result['ground_files'], result['surface_files'], temporary, p)
+            quality_report, quality_assets = (_quality_reporter or report)(result['ground_files'], result['surface_files'], temporary, p)
             result.update(schema=SCHEMA_V2, required_features=list(FEATURES), sampling_requirement=SAMPLING_V2,
                           quality_policy=p, quality_report=quality_report, quality_assets=quality_assets,
                           source_assets=source_assets or [])
