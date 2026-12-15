@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: '22'
       - run: python -m unittest -v
+      - run: node tests/test_point_request_queue.js
+      - run: node tests/test_link_design_environment.js
       - run: python -m afp_lab.lab --out experiments/ci
   environment:
     runs-on: ubuntu-latest
