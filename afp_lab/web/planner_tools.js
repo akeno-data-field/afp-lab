@@ -17,6 +17,7 @@ root.querySelector('.pw-map-region').append(shell);
 let current=null,options={},opener=null,syncing=false;
 const definitions={
  coverage:{title:'この機器から届く範囲を見る'},
+ 'link-design':{title:'指定地点との通信条件を調べる'},
  connection:{title:'経路・接続を調べる'},
  'network-settings':{title:'接続評価の条件'},
  flow:{title:'通信量・容量を確認'},
@@ -178,6 +179,7 @@ function context(){
   const state=window.AFPCoverage?.state(options.mode||'profiles');
   return `対象：${nodeName(state?.sourceId??options.nodeId)}。${options.mode==='observation'?'LoRa実測に対応する予測条件。':'選択した無線プロファイルで予測。'}表示中の結果の条件は、各結果欄に記録しています。`;
  }
+ if(current==='link-design')return '対象：固定局と指定地点。固定局の設置高を探索し、目標マージンを満たす候補を調べます。';
  if(current==='connection')return `対象：${nodeName(el('npSource').value||options.sourceId)}から収集拠点への経路。区間ごとの余裕・対応方式・地形を確認します。`;
  if(current==='network-settings')return el('npPanel').dataset.section==='equipment'?'対象：作業中の配置に登録した機器。位置・高さ・削除は地図の機器パネルから操作できます。':'対象：作業中の配置の接続評価。変更後は「配置を確認」で結果を更新します。';
  if(current==='flow')return '対象：現在案の経路割当と全データ発生源の需要。中継で合流する通信量と負荷を確認します。';
@@ -230,7 +232,7 @@ function restoreView(value){
  if(value.tool==='network-settings')api.prepareSettingsView?.(value.options?.section||'settings');
  return showView(value.tool,{...value.options,focus:false,scroll:false});
 }
-window.AFPTools={open,close,sync,openForTarget,current:()=>current,snapshot,captureView,restoreView,reset:()=>{setResearchMode('experiment');return close({focus:false,scroll:false});}};
+window.AFPTools={registerLinkDesign:panel=>view('link-design',panel),open,close,sync,openForTarget,current:()=>current,snapshot,captureView,restoreView,reset:()=>{setResearchMode('experiment');return close({focus:false,scroll:false});}};
 el('pwToolClose').onclick=()=>close();el('pwToolCheck').onclick=()=>api.checkPlacement();
 shell.addEventListener('change',sync);
 shell.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&!place){event.preventDefault();close();}});

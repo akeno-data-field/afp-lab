@@ -5,9 +5,19 @@
   const EARTH=6371008.8, PAD_M=20;
   function bounds(config, options) {
     const n=config.nodes.find(n=>n.id===options.source_id),r=options.radius_m;
-    if(!n||!Number.isFinite(r)||r<100||r>15000)throw Error('基準局と計算半径（100〜15,000m）を確認してください。');
-    const dy=(r+PAD_M)/EARTH*180/Math.PI,dx=dy/Math.cos(config.geography.origin_lat*Math.PI/180);
-    const b=[n.lon-dx,n.lat-dy,n.lon+dx,n.lat+dy];
+    let b;
+    if(options.target!==undefined){
+      const t=options.target,scale=EARTH*Math.PI/180,cos=Math.cos(config.geography.origin_lat*Math.PI/180);
+      if(!n||!t||![n.lat,n.lon,t.lat,t.lon,cos].every(Number.isFinite)||cos<=0||Math.abs(t.lat)>80||Math.abs(t.lon)>179)throw Error('基準局・通信地点の座標を確認してください。');
+      const d=Math.hypot((t.lon-n.lon)*scale*cos,(t.lat-n.lat)*scale);
+      if(d<0.998||d>15000.002)throw Error('通信経路の距離は1m〜15kmで指定してください。');
+      const dy=PAD_M/scale,dx=dy/cos;
+      b=[Math.min(n.lon,t.lon)-dx,Math.min(n.lat,t.lat)-dy,Math.max(n.lon,t.lon)+dx,Math.max(n.lat,t.lat)+dy];
+    }else{
+      if(!n||!Number.isFinite(r)||r<100||r>15000)throw Error('基準局と計算半径（100〜15,000m）を確認してください。');
+      const dy=(r+PAD_M)/EARTH*180/Math.PI,dx=dy/Math.cos(config.geography.origin_lat*Math.PI/180);
+      b=[n.lon-dx,n.lat-dy,n.lon+dx,n.lat+dy];
+    }
     if(!b.every(Number.isFinite)||b[0]<-180||b[2]>180||b[1]<-85.05112878||b[3]>85.05112878)throw Error('環境データの取得範囲が対応範囲外です。');
     return b;
   }
@@ -65,7 +75,7 @@
   function classificationComplete(rows){return !!rows&&Object.values(rows).every(r=>!r.enabled||!r.issue&&r.required>0&&r.cached===r.required);}
   function hasMissing(s){return s.cached_pairs<s.pairs||Object.values(s.classification||{}).some(r=>r.enabled&&r.missing>0&&!r.issue);}
   function describeStatus(body,s,source,quality){
-    element('p',source.label,body);element('p',`取得範囲：西 ${s.bounds[0].toFixed(5)}° / 南 ${s.bounds[1].toFixed(5)}° / 東 ${s.bounds[2].toFixed(5)}° / 北 ${s.bounds[3].toFixed(5)}°（計算半径の外接範囲＋20m）`,body).className='small';
+    element('p',source.label,body);element('p',`取得範囲：西 ${s.bounds[0].toFixed(5)}° / 南 ${s.bounds[1].toFixed(5)}° / 東 ${s.bounds[2].toFixed(5)}° / 北 ${s.bounds[3].toFixed(5)}°（計算対象の外接範囲＋20m）`,body).className='small';
     for(const [role,label] of [['ground','地面標高 DEM'],['surface','地表面 DSM']]){const v=s.roles[role];element('strong',`${label}：${v.cached} / ${v.available}件  ${v.available?percent(v.cached/v.available):'候補なし'}`,body);const p=element('progress',null,body);p.max=Math.max(1,v.available);p.value=v.cached;p.style.cssText='width:100%;display:block;margin:4px 0';element('p',`公開索引の範囲（概算）：${percent(v.published_footprint_fraction)} / 取得済みの範囲：${percent(v.cached_footprint_fraction)}`,body).className='small';}
     element('p',`計算に使える取得済みDEM・DSMペア：${s.cached_pairs} / ${s.pairs}組。対応しない候補：${s.unpaired_assets}件。`,body);
     const providers=source.regional_profile.classification_providers;

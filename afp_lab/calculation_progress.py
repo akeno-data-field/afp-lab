@@ -10,7 +10,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-ROUTES = frozenset(('/api/coverage', '/api/radio-comparison', '/api/network-plan', '/api/environment/compare'))
+ROUTES = frozenset(('/api/coverage', '/api/radio-comparison', '/api/network-plan', '/api/environment/compare', '/api/link-design'))
 CONTROL_ROUTE = '/api/calculation/control'
 PAUSE_CONTACT_TIMEOUT_S = 300
 
