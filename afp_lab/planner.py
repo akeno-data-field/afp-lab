@@ -15,6 +15,7 @@ from .paths import ROOT, WEB_ROOT
 from .observation_api import handle as handle_observation
 from .survey_overlay import OVERLAY_ROUTES, UPLOAD_ROUTES, handle as handle_survey_overlay
 from .radio_planner_api import RADIO_ROUTES, default_profiles, handle as handle_radio_comparison
+from .link_design_api import LINK_DESIGN_ROUTES, handle as handle_link_design
 from .network_planner_api import NETWORK_ROUTES, handle as handle_network_plan
 from .environment_api import ENVIRONMENT_ROUTES, handle as handle_environment, capabilities as environment_capabilities, datasets as environment_datasets
 from .observation_predictions import PREDICTION_ROUTES, handle as handle_prediction
@@ -118,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
         if p=='/multi_radio.js': return self._send(200,(WEB_ROOT/'multi_radio.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/survey_overlay.js': return self._send(200,(WEB_ROOT/'survey_overlay.js').read_bytes(),'text/javascript; charset=utf-8')
         if p=='/network_planner.js': return self._send(200,(WEB_ROOT/'network_planner.js').read_bytes(),'text/javascript; charset=utf-8')
-        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js', '/environment.js', '/environment_ui.js', '/environment_cache.js', '/calculation_progress.js'):
+        if p in ('/planner_state.js', '/planner_evaluation.js', '/planner_session.js', '/planner_workspace.js', '/planner_comparison.js', '/planner_tools.js', '/environment.js', '/environment_ui.js', '/environment_cache.js', '/calculation_progress.js', '/point_request_queue.js', '/link_design.js'):
             return self._send(200,(WEB_ROOT/p[1:]).read_bytes(),'text/javascript; charset=utf-8')
         if p=='/planner_workspace.css': return self._send(200,(WEB_ROOT/'planner_workspace.css').read_bytes(),'text/css; charset=utf-8')
         if p=='/api/radio-profiles':return self._json(200,default_profiles())
@@ -139,11 +140,17 @@ class Handler(BaseHTTPRequestHandler):
         if route in ('/api/environment/explorer','/api/environment/uploads'):
             from .environment_explorer_api import post as explorer_post
             if explorer_post(self,route):return
-        if route not in (CONTROL_ROUTE,'/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*OVERLAY_ROUTES,*RADIO_ROUTES,*NETWORK_ROUTES,*ENVIRONMENT_ROUTES,*PREDICTION_ROUTES):return self._json(404,{'error':'Not found'})
+        if route not in (CONTROL_ROUTE,'/api/run','/api/coverage','/api/coverage/profile',*OBS_ROUTES,*OVERLAY_ROUTES,*RADIO_ROUTES,*LINK_DESIGN_ROUTES,*NETWORK_ROUTES,*ENVIRONMENT_ROUTES,*PREDICTION_ROUTES):return self._json(404,{'error':'Not found'})
         if self.headers.get_content_type()!='application/json':return self._json(415,{'error':'JSON required'})
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 1<=n<=(OBS_LIMIT if route in ('/api/observation/preview','/api/observation/import',*UPLOAD_ROUTES) else LIMIT):raise ValueError('Invalid request length')
+            large_request_routes = (
+                '/api/observation/preview', '/api/observation/import',
+                '/api/radio-comparison/profile', '/api/link-design', *UPLOAD_ROUTES,
+            )
+            request_limit = OBS_LIMIT if route in large_request_routes else LIMIT
+            if not 1 <= n <= request_limit:
+                raise ValueError('Invalid request length')
             req=json.loads(self.rfile.read(n))
             if not isinstance(req,dict):raise ValueError('Expected JSON object')
             if route==CONTROL_ROUTE:return self._json(200,self.server.calculations.control(req))
@@ -157,6 +164,7 @@ class Handler(BaseHTTPRequestHandler):
             if route in OVERLAY_ROUTES:handler=handle_survey_overlay
             elif route in OBS_ROUTES:handler=handle_observation
             elif route in RADIO_ROUTES:handler=handle_radio_comparison
+            elif route in LINK_DESIGN_ROUTES:handler=handle_link_design
             elif route in NETWORK_ROUTES:handler=handle_network_plan
             elif route in ENVIRONMENT_ROUTES:handler=handle_environment
             elif route in PREDICTION_ROUTES:handler=handle_prediction

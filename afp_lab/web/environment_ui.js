@@ -179,17 +179,20 @@
   }
   el('envRegionBuilding').onchange=saveRegionalClassification;el('envRegionLand').onchange=saveRegionalClassification;
   function livePreparationKey(){return api.stable([cfg?.geography,cfg?.nodes,cfg?.environment,cfg?.propagation,cfg?.planner?.environment_source_id??null,cfg?.planner?.environment_cache_consent??null,cfg?.planner?.environment_quality_policy??null,cfg?.planner?.environment_classification_sources??null,...['mrSource','mrRadius','mrSpacing','mrHeight','mrPickMode','mrSingleProfile','mrProfiles','coverageSource','coverageRadius','coverageSpacing','coverageHeight','step'].map(id=>el(id)?.value??null)]);}
-  async function prepareCoverage(config,options,profiles,{comparison=false,checkOnly=false}={}){
+  async function prepareCoverage(config,options,profiles,{comparison=false,checkOnly=false,applyToField=true}={}){
     if(managedBusy)throw Error('環境データの準備中です。');
     const managed=window.AFPEnvironmentCache;
     const isDsm=['surface-dominant-knife-edge-v1','obstacle-aware-hybrid-v1'].includes(api.modelId(config));
+    if(options.target!==undefined)managed.bounds(config,options);
     let source=inferredSource(config);
     const unknownRegistered=!managedSources.length&&config?.environment?.ground?.kind==='registered_dem'&&!config?.planner?.environment_source_id;
     if(!unknownRegistered&&['__manual__','__gsi__'].includes(source)){if(checkOnly&&el('mrCacheStatus'))el('mrCacheStatus').textContent='固定リビジョンまたは国土地理院DEMの随時取得モードです。地域プロファイルを選ぶと4種類の取得状況を確認できます。';return config;}
     if(!checkOnly&&!unknownRegistered&&source==='__default__'&&!isDsm&&!comparison)return config;
     if(!checkOnly){
-      const spacing=options.spacing_m,r=options.radius_m;
-      if(!Number.isFinite(spacing)||spacing<50||spacing>500||spacing>r||Math.PI*(r/spacing)**2>10200)throw Error('半径・格子間隔を確認してください（最大10,000地点）。');
+      if(options.target===undefined){
+        const spacing=options.spacing_m,r=options.radius_m;
+        if(!Number.isFinite(spacing)||spacing<50||spacing>500||spacing>r||Math.PI*(r/spacing)**2>10200)throw Error('半径・格子間隔を確認してください（最大10,000地点）。');
+      }
       if(!comparison){const issues=api.preflight(config,profiles,{sourceIds:[options.source_id],receiver:true}).filter(i=>!['ground_missing','dataset_missing','surface_missing'].includes(i.code));if(issues.length)throw Error(issues.map(i=>i.message).join(' '));}
     }
     const before=livePreparationKey(),wasBusy=busy;managedBusy=true;if(!wasBusy)setBusy(true);
@@ -200,7 +203,7 @@
     if(!checkOnly&&(source==='__manual__'||source==='__gsi__'))return config;
     if(source.startsWith('__'))source=null;
     const quality=chosenQuality(config);
-      const result=await managed.prepare(token,managedSources,source,config,options,quality,{checkOnly,comparison,onStatus:(text,sid)=>{cacheNote={key:cacheKey(config,options,sid,comparison),text};renderManaged();}});
+      const result=await managed.prepare(token,managedSources,source,config,options,quality,{checkOnly,comparison,onStatus:(text,sid)=>{if(options.target===undefined){cacheNote={key:cacheKey(config,options,sid,comparison),text};renderManaged();}}});
       if(checkOnly)return config;
       if(before!==livePreparationKey())throw Error('環境データ準備中に計算条件が変わりました。再実行してください。');
       const d=result.dataset, ground={kind:'registered_dem',dataset_id:d.dataset_id,revision_sha256:d.revision_sha256};
@@ -213,14 +216,14 @@
       for(const layer of result.classification.layers){classLayers=[...classLayers.filter(x=>x.layer_id!==layer.layer_id||x.revision_sha256!==layer.revision_sha256),layer];}
       // Freeze the resolved input before the caller takes its calculation key.
       // Update the live draft once, without altering its model, RF, or geometry.
-      if(api.stable(cfg?.environment?.ground??null)!==api.stable(ground)||api.stable(cfg?.environment?.surface??null)!==api.stable(surface)||cfg?.planner?.environment_source_id!==result.source_id||api.stable(cfg?.planner?.environment_cache_consent??null)!==api.stable(result.consent)||api.stable(cfg?.environment?.classification_layers??[])!==api.stable(refs)||cfg?.planner?.environment_regional_snapshot?.snapshot_sha256!==snapshot.snapshot_sha256){
+      if(applyToField&&(api.stable(cfg?.environment?.ground??null)!==api.stable(ground)||api.stable(cfg?.environment?.surface??null)!==api.stable(surface)||cfg?.planner?.environment_source_id!==result.source_id||api.stable(cfg?.planner?.environment_cache_consent??null)!==api.stable(result.consent)||api.stable(cfg?.environment?.classification_layers??[])!==api.stable(refs)||cfg?.planner?.environment_regional_snapshot?.snapshot_sha256!==snapshot.snapshot_sha256)){
         editConfig('計算範囲の地域環境データを準備',()=>applyRegional(cfg));
         if(cfg?.environment?.ground?.revision_sha256!==d.revision_sha256||cfg?.planner?.environment_source_id!==result.source_id||api.stable(cfg?.environment?.classification_layers??[])!==api.stable(refs)||cfg?.planner?.environment_regional_snapshot?.snapshot_sha256!==snapshot.snapshot_sha256)throw Error('環境データを現在の計画に適用できません。');
       }
       applyRegional(config);
       // No re-query of the full registry is needed to use this verified revision.
       datasets=[...datasets.filter(x=>x.dataset_id!==d.dataset_id||x.revision_sha256!==d.revision_sha256),d];
-      cacheNote={key:cacheKey(config,options,result.source_id,comparison),text:`使用 ${result.pairs}/${result.status.pairs}組 / 新規取得 ${result.downloaded}件 / 再利用 ${result.reused}件${result.snapshot_reused?' / 固定リビジョン再利用':window.AFPEnvironmentCache.preparationSummary(result)}${result.timing?' / 準備 '+window.AFPEnvironmentCache.duration(result.timing.elapsed_s):''} / ${managed.classificationSummary(result.classification.roles,true)}`};
+      if(options.target===undefined)cacheNote={key:cacheKey(config,options,result.source_id,comparison),text:`使用 ${result.pairs}/${result.status.pairs}組 / 新規取得 ${result.downloaded}件 / 再利用 ${result.reused}件${result.snapshot_reused?' / 固定リビジョン再利用':window.AFPEnvironmentCache.preparationSummary(result)}${result.timing?' / 準備 '+window.AFPEnvironmentCache.duration(result.timing.elapsed_s):''} / ${managed.classificationSummary(result.classification.roles,true)}`};
       return config;
     }finally{managedBusy=false;if(!wasBusy)setBusy(false);render();}
   }

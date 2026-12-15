@@ -1,7 +1,7 @@
 /* One local calculation; control requests bypass the calculation lock, not auth. */
 (() => {
   'use strict';
-  const routes=new Set(['/api/coverage','/api/radio-comparison','/api/network-plan','/api/environment/compare']);
+  const routes=new Set(['/api/coverage','/api/radio-comparison','/api/network-plan','/api/environment/compare','/api/link-design']);
   const stages={preparing:'環境データ・計算条件の準備',coverage:'到達範囲を計算',links:'端末間のリンクを計算',routes:'経路を評価',saving:'結果を保存中',paused_budget:'計算量の目安に達したため一時停止中',cancelling:'中止要求を受付済み。処理境界で停止します。',not_active:'計算の開始・応答を待っています'};
   const panel=document.createElement('section');panel.id='calculationProgress';panel.hidden=true;
   panel.setAttribute('aria-label','計算の進捗');
@@ -22,7 +22,7 @@
     const known=Number.isFinite(data.total)&&data.total>0;
     const paused=data.state==='paused_budget';
     const showProgress=known&&['coverage','links','paused_budget','cancelling'].includes(data.state);
-    const noun=data.state==='links'?'組':'地点';
+    const noun=job.path==='/api/link-design'?'候補':data.state==='links'?'組':'地点';
     el('calcStage').textContent=prefix+(stages[data.state]||'計算中')+(showProgress?` (${data.done.toLocaleString()}/${data.total.toLocaleString()} ${noun}・${(100*data.done/data.total).toFixed(1)}%)`:'');
     if(showProgress){bar.max=data.total;bar.value=data.done;}else bar.removeAttribute('value');
     const elapsed=Number.isFinite(data.elapsed_s)?data.elapsed_s:(performance.now()-job.start)/1000;
@@ -108,7 +108,7 @@
     const track=routes.has(path)&&!(path==='/api/environment/compare'&&body.preflight_only===true);
     // Do not silently attach another operation to an active calculation.
     if(track&&current)throw Error('別の計算が実行中です。');
-    const job=track?{id:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''),headers,start:performance.now(),cancelRequested:false,resumeInFlight:false,pauseId:null,sequence:0}:null;
+    const job=track?{path,id:Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join(''),headers,start:performance.now(),cancelRequested:false,resumeInFlight:false,pauseId:null,sequence:0}:null;
     if(job){
       if(path!=='/api/environment/compare'&&body.config){
         const model=window.AFPEnvironment?.modelId?.(body.config.data||body.config);
@@ -127,5 +127,6 @@
       return r;
     }finally{if(job&&current===job){clearTimeout(job.timer);current=null;panel.hidden=true;}}
   }
-  window.AFPCalculation={post,describeError};
+  const pointPost=window.AFPPointRequests(post,()=>current!==null);
+  window.AFPCalculation={post,describeError,pointPost};
 })();
