@@ -8,7 +8,7 @@
 #include <freertos/task.h>
 #include <freertos/queue.h>
 
-// AFP Sub-zero bench logger v0.1.5: power and KMeter-ISO.
+// AFP Sub-zero bench logger v0.1.6: power and KMeter-ISO.
 constexpr uint8_t INA=0x41;
 uint8_t hubAddress=0;
 int detectedHubCount=0;
@@ -102,14 +102,14 @@ String measurementsJson(const Snapshot &s){
   out+="]}";return out;
 }
 // SD operations are executed only by loop(), never by the HTTP task.
-enum ControlOp { START_LOG, STOP_LOG, MARK_LOG };
+enum ControlOp { START_LOG, STOP_LOG, MARK_LOG, READ_LOG };
 void handleControl(WebServer &server, ControlOp op);
-struct ControlRequest { uint32_t id; ControlOp op; };
-struct ControlReply { uint32_t id; bool ok; };
+struct ControlRequest { uint32_t id; ControlOp op; char path[32]; uint32_t offset; };
+struct ControlReply { uint32_t id; bool ok; uint32_t size; uint16_t count; uint8_t data[4096]; };
 QueueHandle_t controlRequests=nullptr, controlReplies=nullptr;
 void handleControl(WebServer &server, ControlOp op){
   static uint32_t id=0;
-  ControlRequest req{++id,op}; ControlReply reply;
+  ControlRequest req{++id,op}; static ControlReply reply;
   if(xQueueSend(controlRequests,&req,0)!=pdTRUE){server.send(503,"application/json","{\"error\":\"busy\"}");return;}
   uint64_t deadline=nowMs()+5000;
   while(nowMs()<deadline){
@@ -119,18 +119,46 @@ void handleControl(WebServer &server, ControlOp op){
   }
   server.send(504,"application/json","{\"error\":\"outcome_unknown_check_status\"}");
 }
+// Bounded SD reads, serviced by the measurement loop only while LIVE.
+void handleRead(WebServer &server){
+  String session=server.arg("session"), name=server.arg("file"), offset=server.arg("offset");
+  bool valid=session.length()==6 && session.startsWith("SZ");
+  for(int i=2;i<6 && valid;i++) valid=isDigit(session[i]);
+  valid=valid && (name=="power.csv" || name=="temperature.csv" || name=="events.csv");
+  valid=valid && offset.length()>0 && offset.length()<=9;
+  for(unsigned i=0;i<offset.length() && valid;i++) valid=isDigit(offset[i]);
+  if(!valid){server.send(400,"text/plain","invalid arguments");return;}
+  static uint32_t id=0x80000000; static ControlReply reply;
+  ControlRequest req{++id,READ_LOG};
+  snprintf(req.path,sizeof(req.path),"/%s/%s",session.c_str(),name.c_str());
+  req.offset=strtoul(offset.c_str(),nullptr,10);
+  if(xQueueSend(controlRequests,&req,0)!=pdTRUE){server.send(503,"text/plain","busy");return;}
+  uint64_t deadline=nowMs()+5000;
+  while(nowMs()<deadline){
+    if(xQueueReceive(controlReplies,&reply,pdMS_TO_TICKS(50))==pdTRUE && reply.id==req.id){
+      if(!reply.ok){server.send(409,"text/plain","read unavailable");return;}
+      String body; body.reserve(8500);
+      body="{\"size\":"+String(reply.size)+",\"offset\":"+String(req.offset)+",\"hex\":\"";
+      const char *hex="0123456789abcdef";
+      for(unsigned i=0;i<reply.count;i++){body+=hex[reply.data[i]>>4];body+=hex[reply.data[i]&15];}
+      body+="\"}";server.send(200,"application/json",body);return;
+    }
+  }
+  server.send(504,"text/plain","read timeout");
+}
 void apiTask(void *){
   WiFi.mode(WIFI_AP);
   if(!WiFi.softAP("AFP-SUBZERO",AFP_SUBZERO_AP_PASSWORD,1,false,1)){
     WiFi.mode(WIFI_OFF);vTaskDelete(nullptr);return;
   }
   WebServer server(80);
-  server.on("/api/info",HTTP_GET,[&](){server.send(200,"application/json","{\"version\":\"0.1.5\",\"api_version\":1,\"power_period_ms\":100,\"temperature_period_ms\":1000}");});
+  server.on("/api/info",HTTP_GET,[&](){server.send(200,"application/json","{\"version\":\"0.1.6\",\"api_version\":1,\"power_period_ms\":100,\"temperature_period_ms\":1000}");});
   server.on("/api/status",HTTP_GET,[&](){server.send(200,"application/json",statusJson(getSnapshot()));});
   server.on("/api/measurements",HTTP_GET,[&](){server.send(200,"application/json",measurementsJson(getSnapshot()));});
   server.on("/api/recording/start",HTTP_POST,[&](){handleControl(server,START_LOG);});
   server.on("/api/recording/stop",HTTP_POST,[&](){handleControl(server,STOP_LOG);});
   server.on("/api/marker",HTTP_POST,[&](){handleControl(server,MARK_LOG);});
+  server.on("/api/session/read",HTTP_GET,[&](){handleRead(server);});
   server.onNotFound([&](){server.send(404,"application/json","{\"error\":\"not_found\"}");});
   server.begin();
   for(;;){server.handleClient();vTaskDelay(pdMS_TO_TICKS(10));}
@@ -255,12 +283,29 @@ void finishLog(){if(recording){event("STOP");stopLog();}}
 void serviceControl(){
   ControlRequest req;
   if(!controlRequests || xQueueReceive(controlRequests,&req,0)!=pdTRUE)return;
+  static ControlReply reply;
+  reply.id=req.id; reply.ok=false; reply.size=0; reply.count=0;
+  if(req.op==READ_LOG){
+    if(!recording && sdOK){
+      File f=SD.open(req.path,FILE_READ);
+      if(f && !f.isDirectory() && f.size()<=999999999 && req.offset<=f.size()){
+        reply.size=f.size();
+        size_t want=min(size_t(sizeof(reply.data)),size_t(reply.size-req.offset));
+        if(f.seek(req.offset)){
+          reply.count=f.read(reply.data,want);
+          reply.ok=reply.count==want;
+        }
+      }
+      if(f)f.close();
+    }
+    xQueueOverwrite(controlReplies,&reply);return;
+  }
   bool ok=false;
   if(req.op==START_LOG){startLog();ok=recording&&!storageError;}
   else if(req.op==STOP_LOG){finishLog();ok=!recording&&!storageError;}
   else if(recording){event("MARK");ok=recording&&!storageError;}
   publishSnapshot();
-  ControlReply reply{req.id,ok};xQueueOverwrite(controlReplies,&reply);
+  reply.ok=ok;xQueueOverwrite(controlReplies,&reply);
 }
 void sample(int k){
   Channel &c=ch[k];
@@ -322,7 +367,7 @@ void render(){
   if(!frameOK)return;
   auto &d=frame;
   d.fillSprite(BLACK);d.setTextSize(1);d.setTextColor(WHITE,BLACK);
-  d.setCursor(3,2);d.printf("AFP SUBZERO v0.1.5 %s",recording?"REC":"LIVE");
+  d.setCursor(3,2);d.printf("AFP SUBZERO v0.1.6 %s",recording?"REC":"LIVE");
   d.setCursor(3,14);d.printf("Hub:%s SD:%s %s",hubOK?"OK":"ERR",storageError?"ERR":sdOK?"OK":"NONE",recording?folder:"");
   d.setCursor(3,26);d.print("CH     V       mA       mW");
   for(int k=0;k<4;k++){
