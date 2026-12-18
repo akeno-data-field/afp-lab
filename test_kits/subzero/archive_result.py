@@ -31,14 +31,24 @@ def archive(log, url, plan=None):
             if get('status')['recording']: raise ValueError('Logger still recording; stop manually before recovery')
             for name in ('events.csv','temperature.csv','power.csv'):
                 print('Downloading',session,name,flush=True)
-                data=bytearray(); size=None
-                while size is None or len(data)<size:
-                    q=urlencode(dict(session=session,file=name,offset=len(data)))
-                    r=get('session/read?'+q)
-                    if size is None: size=r['size']
-                    chunk=bytes.fromhex(r['hex'])
-                    if r['size']!=size or r['offset']!=len(data) or not chunk or len(data)+len(chunk)>size: raise ValueError('Invalid chunk')
-                    data.extend(chunk)
+                try:
+                    q=urlencode(dict(session=session,file=name,offset=0))
+                    with opener.open(base+'session/binary?'+q,timeout=30) as r:
+                        size=int(r.headers['Content-Length'])
+                        if r.headers.get_content_type()!='application/octet-stream': raise ValueError('Unexpected content type')
+                        data=r.read()
+                        if len(data)!=size: raise ValueError('Truncated binary transfer')
+                    print('Binary:',len(data),'bytes',flush=True)
+                except Exception as e:
+                    print('Binary unavailable; HEX fallback:',e,flush=True)
+                    data=bytearray(); size=None
+                    while size is None or len(data)<size:
+                        q=urlencode(dict(session=session,file=name,offset=len(data)))
+                        r=get('session/read?'+q)
+                        if size is None: size=r['size']
+                        chunk=bytes.fromhex(r['hex'])
+                        if r['size']!=size or r['offset']!=len(data) or not chunk or len(data)+len(chunk)>size: raise ValueError('Invalid chunk')
+                        data.extend(chunk)
                 add(z,'cardputer/'+session+'/'+name,bytes(data))
                 if name=='events.csv':
                     events=list(csv.DictReader(io.StringIO(data.decode())))

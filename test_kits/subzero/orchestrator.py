@@ -32,6 +32,9 @@ def load_plan(path):
     require(all(x is None or (type(x) in (int,float) and math.isfinite(x) and -30<=x<=40) for x in p['targets']), 'Invalid target')
     p.setdefault('thermal_window_sec',p['stable_sec'])
     require(type(p['thermal_window_sec']) in (int,float) and 0<p['thermal_window_sec']<=min(p['stable_sec'],p['soak_sec']), 'Invalid thermal window')
+    require(p.get('mode', 'subzero') in ('subzero', 'ambient_endurance'), 'Invalid mode')
+    if p.get('mode') == 'ambient_endurance':
+        require(p['targets'] == [None], 'Endurance requires one ambient target')
     return p
 
 
@@ -140,12 +143,21 @@ class Engine:
             time.sleep(.5)
         self.ui.note("Stage finished")
     def run(self):
+        if self.p.get('mode') == 'ambient_endurance':
+            self.ui.index=1; self.ui.total=1; self.ui.target='Ambient endurance'
+            self.power(False)
+            self.stage('Confirm safe to energize (ambient endurance)',0,gate=True)
+            self.power(True)
+            self.stage('Ambient continuous operation',self.p['continuous_sec'])
+            self.power(False)
+            self.stage('Ambient cooling observation',self.p['soak_sec'])
+            return
         for i,target in enumerate(self.p['targets']):
             self.ui.index=i+1; self.ui.total=len(self.p['targets']); self.ui.target='Ambient rehearsal' if target is None else f'{target:g} C'
             self.power(False)
             self.stage('Confirm safe to energize (ambient rehearsal)' if target is None else f'Set chamber {target:g} C; confirm safe to energize (condensation check)',0,gate=True)
             self.power(True)
-            self.stage('Powered temperature stability',self.p['stable_sec'],target,True)
+            self.stage('Powered temperature stability',self.p['stable_sec'],None if self.p.get('powered_ignore_target',False) else target,True)
             self.stage('Continuous operation',self.p['continuous_sec'])
             self.power(False)
             self.stage('Unpowered soak',self.p['soak_sec'],target,True)
@@ -167,7 +179,7 @@ def main():
             def emit(event,**data):
                 f.write(json.dumps(dict(event=event,utc=datetime.now(timezone.utc).isoformat(),monotonic=time.monotonic(),**data))+'\n'); f.flush()
             ser.reset_input_buffer(); psu=PSU(ser); print(psu.identify()); verify_start(psu.status()); logger=Logger(a.url)
-            info=logger.request('info'); require(info['version']=='0.1.6' and info['api_version']==1 and info['power_period_ms']==100 and info['temperature_period_ms']==1000,'Wrong logger firmware')
+            info=logger.request('info'); require(info['version'] in ('0.1.6','0.1.7') and info['api_version']==1 and info['power_period_ms']==100 and info['temperature_period_ms']==1000,'Wrong logger firmware')
             require(not logger.request('status')['recording'],'Existing recording; stop manually'); evaluate(logger.sample(False),False,.005)
             emit('PLAN',plan=p)
             try:

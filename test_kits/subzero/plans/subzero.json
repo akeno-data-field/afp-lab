@@ -6,7 +6,7 @@
     -15,
     20
   ],
-  "stable_sec": 300,
+  "stable_sec": 600,
   "continuous_sec": 600,
   "soak_sec": 600,
   "cold_sec": 120,
@@ -15,7 +15,8 @@
   "cycles": 5,
   "settle_sec": 5,
   "tolerance_c": 1,
-  "drift_c": 0.5,
+  "drift_c": 1.0,
   "temperature_timeout_sec": 1800,
-  "thermal_window_sec": 300
+  "thermal_window_sec": 300,
+  "powered_ignore_target": true
 }

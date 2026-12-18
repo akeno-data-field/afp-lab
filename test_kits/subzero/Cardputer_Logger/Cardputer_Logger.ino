@@ -8,7 +8,7 @@
 #include <freertos/task.h>
 #include <freertos/queue.h>
 
-// AFP Sub-zero bench logger v0.1.6: power and KMeter-ISO.
+// AFP Sub-zero bench logger v0.1.7: power and KMeter-ISO.
 constexpr uint8_t INA=0x41;
 uint8_t hubAddress=0;
 int detectedHubCount=0;
@@ -121,6 +121,7 @@ void handleControl(WebServer &server, ControlOp op){
 }
 // Bounded SD reads, serviced by the measurement loop only while LIVE.
 void handleRead(WebServer &server){
+  bool binary=server.uri()=="/api/session/binary";
   String session=server.arg("session"), name=server.arg("file"), offset=server.arg("offset");
   bool valid=session.length()==6 && session.startsWith("SZ");
   for(int i=2;i<6 && valid;i++) valid=isDigit(session[i]);
@@ -137,6 +138,24 @@ void handleRead(WebServer &server){
   while(nowMs()<deadline){
     if(xQueueReceive(controlReplies,&reply,pdMS_TO_TICKS(50))==pdTRUE && reply.id==req.id){
       if(!reply.ok){server.send(409,"text/plain","read unavailable");return;}
+      if(binary){
+        uint32_t total=reply.size, pos=req.offset;
+        server.setContentLength(total-pos);
+        server.send(200,"application/octet-stream","");
+        while(pos<total){
+          if(!reply.ok || reply.size!=total || !reply.count || reply.count>total-pos){server.client().stop();return;}
+          server.sendContent((const char*)reply.data,reply.count);
+          pos+=reply.count;
+          if(pos==total)return;
+          if(!server.client().connected()){return;}
+          req.id=++id;req.offset=pos;
+          if(xQueueSend(controlRequests,&req,0)!=pdTRUE){server.client().stop();return;}
+          uint64_t until=nowMs()+5000;bool received=false;
+          while(nowMs()<until){if(xQueueReceive(controlReplies,&reply,pdMS_TO_TICKS(50))==pdTRUE && reply.id==req.id){received=true;break;}}
+          if(!received){server.client().stop();return;}
+        }
+        return;
+      }
       String body; body.reserve(8500);
       body="{\"size\":"+String(reply.size)+",\"offset\":"+String(req.offset)+",\"hex\":\"";
       const char *hex="0123456789abcdef";
@@ -152,13 +171,14 @@ void apiTask(void *){
     WiFi.mode(WIFI_OFF);vTaskDelete(nullptr);return;
   }
   WebServer server(80);
-  server.on("/api/info",HTTP_GET,[&](){server.send(200,"application/json","{\"version\":\"0.1.6\",\"api_version\":1,\"power_period_ms\":100,\"temperature_period_ms\":1000}");});
+  server.on("/api/info",HTTP_GET,[&](){server.send(200,"application/json","{\"version\":\"0.1.7\",\"api_version\":1,\"power_period_ms\":100,\"temperature_period_ms\":1000}");});
   server.on("/api/status",HTTP_GET,[&](){server.send(200,"application/json",statusJson(getSnapshot()));});
   server.on("/api/measurements",HTTP_GET,[&](){server.send(200,"application/json",measurementsJson(getSnapshot()));});
   server.on("/api/recording/start",HTTP_POST,[&](){handleControl(server,START_LOG);});
   server.on("/api/recording/stop",HTTP_POST,[&](){handleControl(server,STOP_LOG);});
   server.on("/api/marker",HTTP_POST,[&](){handleControl(server,MARK_LOG);});
   server.on("/api/session/read",HTTP_GET,[&](){handleRead(server);});
+  server.on("/api/session/binary",HTTP_GET,[&](){handleRead(server);});
   server.onNotFound([&](){server.send(404,"application/json","{\"error\":\"not_found\"}");});
   server.begin();
   for(;;){server.handleClient();vTaskDelay(pdMS_TO_TICKS(10));}
@@ -367,7 +387,7 @@ void render(){
   if(!frameOK)return;
   auto &d=frame;
   d.fillSprite(BLACK);d.setTextSize(1);d.setTextColor(WHITE,BLACK);
-  d.setCursor(3,2);d.printf("AFP SUBZERO v0.1.6 %s",recording?"REC":"LIVE");
+  d.setCursor(3,2);d.printf("AFP SUBZERO v0.1.7 %s",recording?"REC":"LIVE");
   d.setCursor(3,14);d.printf("Hub:%s SD:%s %s",hubOK?"OK":"ERR",storageError?"ERR":sdOK?"OK":"NONE",recording?folder:"");
   d.setCursor(3,26);d.print("CH     V       mA       mW");
   for(int k=0;k<4;k++){
