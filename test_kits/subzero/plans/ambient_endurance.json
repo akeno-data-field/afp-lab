@@ -1,0 +1,18 @@
+{
+  "targets": [
+    null
+  ],
+  "stable_sec": 30,
+  "continuous_sec": 5400,
+  "soak_sec": 1800,
+  "cold_sec": 120,
+  "on_sec": 10,
+  "off_sec": 5,
+  "cycles": 3,
+  "settle_sec": 5,
+  "tolerance_c": 1,
+  "drift_c": 1.0,
+  "temperature_timeout_sec": 1800,
+  "thermal_window_sec": 30,
+  "mode": "ambient_endurance"
+}
