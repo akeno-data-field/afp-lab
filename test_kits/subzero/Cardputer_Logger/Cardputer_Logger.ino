@@ -3,8 +3,11 @@
 #include <SD.h>
 #include <esp_timer.h>
 #include <WiFi.h>
+#include <WebServer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
-// AFP Sub-zero bench logger v0.1.3: power and KMeter-ISO.
+// AFP Sub-zero bench logger v0.1.4: power and KMeter-ISO.
 constexpr uint8_t INA=0x41;
 uint8_t hubAddress=0;
 int detectedHubCount=0;
@@ -40,6 +43,76 @@ bool hubOK=false, sdOK=false, recording=false, storageError=false;
 uint64_t nextSample=0, lastDraw=0, lastFlush=0, lastSerial=0, sessionStart=0;
 char folder[24]="";
 uint64_t nowMs(){return uint64_t(esp_timer_get_time()/1000);}
+
+// Only the measurement loop touches sensors and SD. HTTP runs in its own task.
+#ifndef AFP_SUBZERO_AP_PASSWORD
+#define AFP_SUBZERO_AP_PASSWORD "AFP-SZ-2026"
+#endif
+struct Snapshot {
+  Channel power[4]; TempChannel temp[2];
+  uint64_t uptime=0, sequence=0, session=0;
+  bool hub=false, sd=false, rec=false, storage=false;
+  char path[24]="";
+};
+Snapshot getSnapshot();
+String statusJson(const Snapshot &s);
+String measurementsJson(const Snapshot &s);
+Snapshot latest;
+portMUX_TYPE snapshotMux=portMUX_INITIALIZER_UNLOCKED;
+void publishSnapshot(){
+  Snapshot next;
+  for(int k=0;k<4;k++)next.power[k]=ch[k];
+  for(int k=0;k<2;k++)next.temp[k]=tc[k];
+  next.uptime=nowMs();next.session=sessionStart;
+  next.hub=hubOK;next.sd=sdOK;next.rec=recording;next.storage=storageError;
+  snprintf(next.path,sizeof(next.path),"%s",folder);
+  portENTER_CRITICAL(&snapshotMux);
+  next.sequence=latest.sequence+1;latest=next;
+  portEXIT_CRITICAL(&snapshotMux);
+}
+Snapshot getSnapshot(){
+  Snapshot copy;
+  portENTER_CRITICAL(&snapshotMux);copy=latest;portEXIT_CRITICAL(&snapshotMux);
+  return copy;
+}
+const char *jb(bool b){return b?"true":"false";}
+String numberOrNull(bool valid,double value,int digits){return valid?String(value,digits):String("null");}
+String statusJson(const Snapshot &s){
+  char b[384];
+  snprintf(b,sizeof(b),"{\"sequence\":%llu,\"uptime_ms\":%llu,\"snapshot_age_ms\":%llu,\"hub_ok\":%s,\"sd_ok\":%s,\"recording\":%s,\"storage_error\":%s,\"folder\":\"%s\",\"session_start_ms\":%llu}",
+    (unsigned long long)s.sequence,(unsigned long long)s.uptime,(unsigned long long)(nowMs()-s.uptime),jb(s.hub),jb(s.sd),jb(s.rec),jb(s.storage),s.path,(unsigned long long)s.session);
+  return String(b);
+}
+String measurementsJson(const Snapshot &s){
+  String out=statusJson(s);out.remove(out.length()-1);out+=",\"power\":[";
+  char b[256];
+  for(int k=0;k<4;k++){
+    const auto &c=s.power[k];if(k)out+=',';
+    bool valid=c.found&&c.valid;
+    snprintf(b,sizeof(b),"{\"channel\":%d,\"found\":%s,\"valid\":%s,\"sample_ms\":%llu,\"errors\":%lu,\"voltage_v\":",k,jb(c.found),jb(valid),(unsigned long long)c.t,(unsigned long)c.errors);
+    out+=b;out+=numberOrNull(valid,c.v,5);out+=",\"current_a\":";out+=numberOrNull(valid,c.i,7);out+=",\"power_w\":";out+=numberOrNull(valid,c.p,7);out+='}';
+  }
+  out+="],\"temperature\":[";
+  for(int k=0;k<2;k++){
+    const auto &c=s.temp[k];if(k)out+=',';bool valid=c.found&&c.valid;
+    snprintf(b,sizeof(b),"{\"channel\":%d,\"found\":%s,\"valid\":%s,\"sample_ms\":%llu,\"errors\":%lu,\"fault\":%u,\"status\":\"%s\",\"probe_c\":",k+4,jb(c.found),jb(valid),(unsigned long long)c.t,(unsigned long)c.errors,c.fault,c.status);
+    out+=b;out+=numberOrNull(valid,c.rawProbe/100.0,2);out+=",\"internal_c\":";out+=numberOrNull(valid,c.rawInternal/100.0,2);out+='}';
+  }
+  out+="]}";return out;
+}
+void apiTask(void *){
+  WiFi.mode(WIFI_AP);
+  if(!WiFi.softAP("AFP-SUBZERO",AFP_SUBZERO_AP_PASSWORD,1,false,1)){
+    WiFi.mode(WIFI_OFF);vTaskDelete(nullptr);return;
+  }
+  WebServer server(80);
+  server.on("/api/info",HTTP_GET,[&](){server.send(200,"application/json","{\"version\":\"0.1.4\",\"api_version\":1,\"power_period_ms\":100,\"temperature_period_ms\":1000}");});
+  server.on("/api/status",HTTP_GET,[&](){server.send(200,"application/json",statusJson(getSnapshot()));});
+  server.on("/api/measurements",HTTP_GET,[&](){server.send(200,"application/json",measurementsJson(getSnapshot()));});
+  server.onNotFound([&](){server.send(404,"application/json","{\"error\":\"not_found\"}");});
+  server.begin();
+  for(;;){server.handleClient();vTaskDelay(pdMS_TO_TICKS(10));}
+}
 
 bool hubSelectAddress(uint8_t address,uint8_t mask){
   auto &bus=M5.Ex_I2C;
@@ -216,7 +289,7 @@ void render(){
   if(!frameOK)return;
   auto &d=frame;
   d.fillSprite(BLACK);d.setTextSize(1);d.setTextColor(WHITE,BLACK);
-  d.setCursor(3,2);d.printf("AFP SUBZERO v0.1.3 %s",recording?"REC":"LIVE");
+  d.setCursor(3,2);d.printf("AFP SUBZERO v0.1.4 %s",recording?"REC":"LIVE");
   d.setCursor(3,14);d.printf("Hub:%s SD:%s %s",hubOK?"OK":"ERR",storageError?"ERR":sdOK?"OK":"NONE",recording?folder:"");
   d.setCursor(3,26);d.print("CH     V       mA       mW");
   for(int k=0;k<4;k++){
@@ -252,6 +325,8 @@ void setup(){
   sdOK=SD.begin(12,SPI,10000000);
   Serial.println("Commands: r/R scan, s/S record, m/M mark (keyboard or serial)");
   scan();startLog();nextSample=nowMs();nextTemp=nextSample;render();
+  publishSnapshot();
+  if(xTaskCreate(apiTask,"subzero_api",8192,nullptr,1,nullptr)!=pdPASS)Serial.println("API task creation failed");
 }
 void loop(){
   M5Cardputer.update();
@@ -286,5 +361,7 @@ void loop(){
     }
     lastSerial=t;
   }
+  static uint64_t lastPublish=0;
+  if(nowMs()-lastPublish>=SAMPLE_MS){publishSnapshot();lastPublish=nowMs();}
   delay(1);
 }
