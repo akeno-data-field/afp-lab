@@ -6,8 +6,9 @@
 #include <WebServer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <freertos/queue.h>
 
-// AFP Sub-zero bench logger v0.1.4: power and KMeter-ISO.
+// AFP Sub-zero bench logger v0.1.5: power and KMeter-ISO.
 constexpr uint8_t INA=0x41;
 uint8_t hubAddress=0;
 int detectedHubCount=0;
@@ -100,15 +101,36 @@ String measurementsJson(const Snapshot &s){
   }
   out+="]}";return out;
 }
+// SD operations are executed only by loop(), never by the HTTP task.
+enum ControlOp { START_LOG, STOP_LOG, MARK_LOG };
+void handleControl(WebServer &server, ControlOp op);
+struct ControlRequest { uint32_t id; ControlOp op; };
+struct ControlReply { uint32_t id; bool ok; };
+QueueHandle_t controlRequests=nullptr, controlReplies=nullptr;
+void handleControl(WebServer &server, ControlOp op){
+  static uint32_t id=0;
+  ControlRequest req{++id,op}; ControlReply reply;
+  if(xQueueSend(controlRequests,&req,0)!=pdTRUE){server.send(503,"application/json","{\"error\":\"busy\"}");return;}
+  uint64_t deadline=nowMs()+5000;
+  while(nowMs()<deadline){
+    if(xQueueReceive(controlReplies,&reply,pdMS_TO_TICKS(50))==pdTRUE && reply.id==req.id){
+      server.send(reply.ok?200:409,"application/json",statusJson(getSnapshot()));return;
+    }
+  }
+  server.send(504,"application/json","{\"error\":\"outcome_unknown_check_status\"}");
+}
 void apiTask(void *){
   WiFi.mode(WIFI_AP);
   if(!WiFi.softAP("AFP-SUBZERO",AFP_SUBZERO_AP_PASSWORD,1,false,1)){
     WiFi.mode(WIFI_OFF);vTaskDelete(nullptr);return;
   }
   WebServer server(80);
-  server.on("/api/info",HTTP_GET,[&](){server.send(200,"application/json","{\"version\":\"0.1.4\",\"api_version\":1,\"power_period_ms\":100,\"temperature_period_ms\":1000}");});
+  server.on("/api/info",HTTP_GET,[&](){server.send(200,"application/json","{\"version\":\"0.1.5\",\"api_version\":1,\"power_period_ms\":100,\"temperature_period_ms\":1000}");});
   server.on("/api/status",HTTP_GET,[&](){server.send(200,"application/json",statusJson(getSnapshot()));});
   server.on("/api/measurements",HTTP_GET,[&](){server.send(200,"application/json",measurementsJson(getSnapshot()));});
+  server.on("/api/recording/start",HTTP_POST,[&](){handleControl(server,START_LOG);});
+  server.on("/api/recording/stop",HTTP_POST,[&](){handleControl(server,STOP_LOG);});
+  server.on("/api/marker",HTTP_POST,[&](){handleControl(server,MARK_LOG);});
   server.onNotFound([&](){server.send(404,"application/json","{\"error\":\"not_found\"}");});
   server.begin();
   for(;;){server.handleClient();vTaskDelay(pdMS_TO_TICKS(10));}
@@ -229,6 +251,17 @@ void startLog(){
   sessionStart=nowMs();lastFlush=sessionStart;storageError=false;recording=true;
   event("START");Serial.printf("SD session %s\n",folder);
 }
+void finishLog(){if(recording){event("STOP");stopLog();}}
+void serviceControl(){
+  ControlRequest req;
+  if(!controlRequests || xQueueReceive(controlRequests,&req,0)!=pdTRUE)return;
+  bool ok=false;
+  if(req.op==START_LOG){startLog();ok=recording&&!storageError;}
+  else if(req.op==STOP_LOG){finishLog();ok=!recording&&!storageError;}
+  else if(recording){event("MARK");ok=recording&&!storageError;}
+  publishSnapshot();
+  ControlReply reply{req.id,ok};xQueueOverwrite(controlReplies,&reply);
+}
 void sample(int k){
   Channel &c=ch[k];
   if(!c.found)return;
@@ -289,7 +322,7 @@ void render(){
   if(!frameOK)return;
   auto &d=frame;
   d.fillSprite(BLACK);d.setTextSize(1);d.setTextColor(WHITE,BLACK);
-  d.setCursor(3,2);d.printf("AFP SUBZERO v0.1.4 %s",recording?"REC":"LIVE");
+  d.setCursor(3,2);d.printf("AFP SUBZERO v0.1.5 %s",recording?"REC":"LIVE");
   d.setCursor(3,14);d.printf("Hub:%s SD:%s %s",hubOK?"OK":"ERR",storageError?"ERR":sdOK?"OK":"NONE",recording?folder:"");
   d.setCursor(3,26);d.print("CH     V       mA       mW");
   for(int k=0;k<4;k++){
@@ -304,7 +337,7 @@ void render(){
     else if(!c.valid){d.setTextColor(RED,BLACK);d.printf("T%d %s %02X",k+4,c.status,c.fault);}
     else{d.setTextColor(CYAN,BLACK);d.printf("T%d %6.2fC  int %6.2fC",k+4,c.rawProbe/100.0,c.rawInternal/100.0);}
   }
-  d.setTextColor(WHITE,BLACK);d.setCursor(3,124);d.print("S:Rec R:Scan M:Mark");
+  d.setTextColor(WHITE,BLACK);d.setCursor(3,124);d.print(recording?"S:Stop R:Scan M:Mark":"S:Start R:Scan");
   frame.pushSprite(&M5Cardputer.Display,0,0);
 }
 void setup(){
@@ -324,22 +357,26 @@ void setup(){
   SPI.begin(40,39,14,12);
   sdOK=SD.begin(12,SPI,10000000);
   Serial.println("Commands: r/R scan, s/S record, m/M mark (keyboard or serial)");
-  scan();startLog();nextSample=nowMs();nextTemp=nextSample;render();
+  scan();nextSample=nowMs();nextTemp=nextSample;render();
   publishSnapshot();
+  controlRequests=xQueueCreate(1,sizeof(ControlRequest));
+  controlReplies=xQueueCreate(1,sizeof(ControlReply));
+  if(!controlRequests || !controlReplies){Serial.println("Control queue allocation failed");return;}
   if(xTaskCreate(apiTask,"subzero_api",8192,nullptr,1,nullptr)!=pdPASS)Serial.println("API task creation failed");
 }
 void loop(){
+  serviceControl();
   M5Cardputer.update();
   if(M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed()){
     auto &kb=M5Cardputer.Keyboard;
-    if(kb.isKeyPressed('s')){if(recording){event("STOP");stopLog();}else startLog();}
+    if(kb.isKeyPressed('s')){if(recording)finishLog();else startLog();}
     if(kb.isKeyPressed('r') || kb.isKeyPressed('R')){Serial.println("KEY R");scan();nextSample=nowMs();nextTemp=nextSample;}
     if(kb.isKeyPressed('m'))event("MARK");
   }
   while(Serial.available()){
     int c=Serial.read();
     if(c=='r'||c=='R'){Serial.println("SERIAL R");scan();nextSample=nowMs();nextTemp=nextSample;}
-    else if(c=='s'||c=='S'){if(recording){event("STOP");stopLog();}else startLog();}
+    else if(c=='s'||c=='S'){if(recording)finishLog();else startLog();}
     else if(c=='m'||c=='M')event("MARK");
   }
   uint64_t t=nowMs();
