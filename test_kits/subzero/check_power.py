@@ -64,7 +64,7 @@ def evaluate(m, on, min_current):
 def run(psu, logger, args, emit):
     verify_start(psu.status())
     info = logger.request('info')
-    require(info['version']=='0.1.5' and info['api_version']==1 and info['power_period_ms']==100 and info['temperature_period_ms']==1000, 'Wrong logger firmware')
+    require(info['version'] in ('0.1.5', '0.1.6', '0.1.7') and info['api_version']==1 and info['power_period_ms']==100 and info['temperature_period_ms']==1000, 'Wrong logger firmware')
     require(not logger.request('status')['recording'], 'Existing recording; stop manually')
     evaluate(logger.sample(False), False, args.min_ma/1000)
     attempted = False
