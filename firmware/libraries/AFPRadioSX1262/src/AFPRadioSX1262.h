@@ -33,10 +33,13 @@ class Phy {
 // board-specific policy must enforce the exact permitted profile, carrier
 // sensing, airtime, duty limits and turnaround for every DATA and ACK.
 // Accepted here means permission to attempt TX, NOT RF compliance by itself.
+enum class AttemptOutcome : uint8_t { Cancelled, Completed, Fault };
 class TxPolicy {
  public:
   virtual ~TxPolicy() {}
   virtual RadioSendResult authorize(size_t frameBytes, uint64_t nowMs) = 0;
+  // Exactly once per admitted attempt, including cancellation before PHY TX.
+  virtual void attemptEnded(AttemptOutcome, uint64_t) {}
 };
 
 enum class Event : uint8_t { TxDone, TxFault, RxDiscarded, PhyFault };

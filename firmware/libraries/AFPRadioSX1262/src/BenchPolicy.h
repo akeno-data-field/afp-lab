@@ -28,7 +28,7 @@ class BenchProbe {
   virtual SenseObservation sense() = 0;
 };
 enum class BenchDecision : uint8_t {
-  NotRun, Warmup, Resting, InvalidLength, Airtime, SenseInvalid, ChannelBusy,
+  NotRun, Warmup, Resting, InFlight, InvalidLength, Airtime, SenseInvalid, ChannelBusy,
   CandidateClear, ClockFault
 };
 const char* benchDecisionName(BenchDecision decision);
@@ -38,10 +38,23 @@ enum class BenchMode : uint8_t { Locked, Simulation };
 class BenchPolicy : public TxPolicy {
  public:
   explicit BenchPolicy(BenchProbe& probe, BenchMode mode = BenchMode::Locked)
-      : probe_(probe), mode_(mode) {}
+      : probe_(probe), mode_(
+#ifdef ARDUINO
+          BenchMode::Locked
+#else
+          mode
+#endif
+        ) { (void)mode; }
   bool begin(uint64_t nowMs);
   BenchDecision inspect(size_t frameBytes, uint64_t nowMs);
   RadioSendResult authorize(size_t frameBytes, uint64_t nowMs) override;
+  void attemptEnded(AttemptOutcome, uint64_t nowMs) override;
+  bool inFlight() const { return inFlight_; }
+  uint32_t completedAttempts() const { return completed_; }
+  uint32_t cancelledAttempts() const { return cancelled_; }
+  uint32_t faultedAttempts() const { return faults_; }
+  uint64_t reservedAirtimeUs() const { return uint64_t(reserved_) * kBenchAirtimeUs; }
+  uint64_t nextAdmissionMs() const { return notBefore_; }
   BenchDecision decision() const { return decision_; }
   const SenseObservation& observation() const { return observation_; }
   uint32_t airtimeUs() const { return airtimeUs_; }
@@ -49,9 +62,10 @@ class BenchPolicy : public TxPolicy {
  private:
   BenchProbe& probe_;
   const BenchMode mode_;
-  bool started_ = false, fault_ = false, attempted_ = false;
+  bool started_ = false, fault_ = false, attempted_ = false, inFlight_ = false;
   uint64_t lastNow_ = 0, notBefore_ = 0;
   uint32_t reserved_ = 0, airtimeUs_ = 0;
+  uint32_t completed_ = 0, cancelled_ = 0, faults_ = 0;
   BenchDecision decision_ = BenchDecision::NotRun;
   SenseObservation observation_;
 };

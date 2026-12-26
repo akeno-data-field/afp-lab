@@ -21,18 +21,19 @@ struct Probe : BenchProbe {
   SenseObservation sense() override { ++calls; return measurement; }
 };
 struct Fake : Phy {
-  bool rx = false, tx = false, stopped = false;
+  bool rx = false, tx = false, stopped = false, failStart = false;
+  unsigned pendingChecks = 0, busyAtCheck = 0;
   unsigned starts = 0;
   PollResult done = PollResult::None;
   std::vector<uint8_t> in, out;
   bool startReceive() override { rx = true; tx = false; return true; }
-  bool receivePending() override { return !in.empty(); }
+  bool receivePending() override { return ++pendingChecks == busyAtCheck || !in.empty(); }
   PollResult read(uint8_t* b,size_t cap,Reception& r) override {
     assert(in.size() <= cap); r.length = in.size(); memcpy(b,in.data(),r.length); in.clear();
     r.metricsValid = true; r.rssiDbm = -64.5f; r.snrDb = 7.25f; return PollResult::Ready;
   }
   bool startTransmit(const uint8_t* b,size_t n) override {
-    ++starts; rx=false; tx=true; out.assign(b,b+n); done=PollResult::None; return true;
+    ++starts; if (failStart) return false; rx=false; tx=true; out.assign(b,b+n); done=PollResult::None; return true;
   }
   PollResult txResult() override { return done; }
   bool finishTransmit() override { tx=false; return true; }
@@ -84,9 +85,13 @@ int main() {
     assert(x.authorize(17,6000)==RadioSendResult::Error);
     p.measurement.peakDbm=-100; assert(x.authorize(17,6000)==RadioSendResult::Accepted);
     assert(x.reservedAttempts()==1);
-    assert(x.authorize(17,11999)==RadioSendResult::Busy);
-    assert(x.authorize(17,12000)==RadioSendResult::Accepted);
-    assert(x.authorize(17,11999)==RadioSendResult::Error);
+    assert(x.authorize(17,6100)==RadioSendResult::Busy);
+    assert(x.decision()==BenchDecision::InFlight);
+    x.attemptEnded(AttemptOutcome::Completed, 6200);
+    assert(!x.inFlight() && x.completedAttempts()==1);
+    assert(x.authorize(17,12199)==RadioSendResult::Busy);
+    assert(x.authorize(17,12200)==RadioSendResult::Accepted);
+    assert(x.authorize(17,12199)==RadioSendResult::Error);
     assert(x.decision()==BenchDecision::ClockFault);
     assert(x.authorize(17,18000)==RadioSendResult::Error);
     std::cout<<"PASS warmup, size, airtime, busy, sense validity, reservation, pacing and clock fault\n";
@@ -122,8 +127,8 @@ int main() {
     assert(y.stats().ackDone==1);
     // Reverse direction must respect previous ACK admission rest period.
     assert(y.request(7000));y.update(7000); assert(y.state()==ExchangeState::Queued);
-    y.update(12160);complete(fb,fa,b,a,y,x,12220);
-    x.update(12320);complete(fa,fb,a,b,x,y,12380);
+    y.update(12220);complete(fb,fa,b,a,y,x,12280);
+    x.update(12380);complete(fa,fb,a,b,x,y,12440);
     assert(y.state()==ExchangeState::Confirmed && y.stats().rttMs==220);
     // Next probe with no peer receives no ACK; TX_DONE is not delivery.
     assert(x.request(19000));x.update(19000);fa.done=PollResult::Ready;
@@ -139,6 +144,44 @@ int main() {
     a.poll(6250,rx,ev,&x);
     assert(x.state()==ExchangeState::Unconfirmed && f.stopped);
     assert(!x.request(13000));
+    assert(g.faultedAttempts()==1 && !g.inFlight());
     std::cout<<"PASS fault latches and clears matching pending diagnostic\n";
+  }
+
+  {
+    // Saturate one simulated hour, charging the full candidate burst.
+    Probe p; BenchPolicy g(p,BenchMode::Simulation); assert(g.begin(0));
+    for (uint64_t t=6000; t < 3600000; t+=6200) {
+      assert(g.authorize(17,t)==RadioSendResult::Accepted);
+      g.attemptEnded(AttemptOutcome::Completed,t+200);
+    }
+    assert(g.reservedAttempts()==580 && g.reservedAirtimeUs()==116000000);
+    assert(g.completedAttempts()==g.reservedAttempts());
+    assert(g.authorize(17,3602000)==RadioSendResult::Accepted);
+    g.attemptEnded(AttemptOutcome::Cancelled,3602000);
+    assert(g.cancelledAttempts()==1 && g.reservedAirtimeUs()==116200000);
+    assert(g.authorize(17,3607999)==RadioSendResult::Busy);
+    std::cout<<"PASS saturated hour and cancelled attempts charged at worst case\n";
+  }
+  {
+    Probe p; BenchPolicy g(p,BenchMode::Simulation); Fake f; Adapter a(f,&g,250);
+    assert(a.begin()&&g.begin(0)); BenchExchange x(a,101,102,0);
+    f.busyAtCheck=2;
+    assert(x.request(6000)); x.update(6000);
+    assert(f.starts==0 && g.cancelledAttempts()==1 && !g.inFlight());
+    x.update(11999); assert(f.starts==0);
+    f.failStart=true; x.update(12000);
+    assert(f.starts==1 && f.stopped && g.faultedAttempts()==1 && !g.inFlight());
+    assert(g.reservedAirtimeUs()==400000);
+    std::cout<<"PASS RX race cancellation and failed PHY start never refund admission\n";
+  }
+  {
+    Probe p; BenchPolicy g(p,BenchMode::Simulation); Fake f; Adapter a(f,&g,250);
+    assert(a.begin()&&g.begin(0)); BenchExchange x(a,101,102,0);
+    assert(x.request(6000)); x.update(6000); f.done=PollResult::Ready;
+    a.poll(6250,rx,ev,&x);
+    assert(f.stopped && a.stats().txDone==0 && g.faultedAttempts()==1);
+    assert(x.state()==ExchangeState::Unconfirmed);
+    std::cout<<"PASS late TX_DONE cannot override watchdog\n";
   }
 }

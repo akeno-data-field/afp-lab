@@ -30,6 +30,7 @@ def main():
     for path in (core, survey, radio, sx1262):
         flags += ["-I", str(path)]
     targets = {
+        "sx1262_embedded_lock": [sx1262 / "BenchPolicy.cpp"],
         "sx1262_bench": [core / "AFPCore.cpp", sx1262 / "AFPRadioSX1262.cpp",
                           sx1262 / "BenchPolicy.cpp", sx1262 / "BenchExchange.cpp"],
         "sx1262": [core / "AFPCore.cpp", sx1262 / "AFPRadioSX1262.cpp"],
@@ -41,7 +42,8 @@ def main():
     suffix = ".exe" if os.name == "nt" else ""
     for name, sources in targets.items():
         executable = build / ("test_" + name + suffix)
-        subprocess.run([args.cxx] + flags + [str(p) for p in sources] +
+        target_flags = flags + (["-DARDUINO=10819"] if name == "sx1262_embedded_lock" else [])
+        subprocess.run([args.cxx] + target_flags + [str(p) for p in sources] +
                        [str(FW / "tests" / ("test_" + name + ".cpp")),
                         "-o", str(executable)], check=True, cwd=ROOT)
         subprocess.run([str(executable)], check=True, cwd=ROOT)

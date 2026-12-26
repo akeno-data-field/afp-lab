@@ -141,3 +141,76 @@ MSYS2 UCRT64 bin to PATH as in 001A. The bench test includes locked DATA/ACK,
 candidate admission boundaries, simulated bidirectional exchange with RTT,
 no-peer timeout and watchdog fault. Arduino compile and hardware RSSI sampling
 are pending; actual RF transmission remains intentionally disabled.
+
+## Implementation 001C — OTA preflight (not yet authorized RF)
+
+Baseline `acb139b` restores the complete library following a local move in
+001B. Owner logs on 2026-12-26: Arduino RX ready, candidate-clear, 19
+samples in 10200 us, max gap 570 us, peak -96/-97 dBm (screen -95);
+17-byte frame estimate 51456 us; probe rejected, submitted/done/ACK TX
+all zero, error zero. Windows host and vector tests passed; optional
+TinyGPSPlus test not run. Do not interpret these logs as RF calibration.
+
+### Source and release gate
+
+Owner's report 2504A09666E-RF, 2026-02-05, pp. 5–6, 11, 16–17, 23–24,
+54 and 57; certification number 211-251216, Cap LoRa-1262. Both units'
+markings and original supplied antennas were confirmed by owner.
+The manufacturer's [product page](https://docs.m5stack.com/en/cap/Cap_LoRa-1262)
+and [generic Arduino guide](https://docs.m5stack.com/ja/arduino/projects/cap/cap_lora868)
+were checked. The guide does not specify the Japan-specific transmit profile.
+
+| Evidence | Current state |
+| --- | --- |
+| Certification report channels 922–923.4 MHz, 200 kHz spacing | 922.8 MHz RX-only |
+| 125 kHz, rated 5 mW, measured 4.53 mW at 922.8 (report p.23) | RF output setting not established; engineering level 9 is not a defined dBm mapping |
+| Antenna gain | report 2.14 dBi vs product page 3 dBi; original antenna confirmed, applicability unresolved |
+| Carrier-sense verification | report p.17 uses -80 dBm unmodulated injection with antenna adjustment; -85 dBm software threshold and 10 ms sampled observation are uncalibrated |
+| Burst <400 ms, silence >2 ms, per channel <360 s/h, total <720 s/h | software candidate 200 ms bound, 6 s rest; real timeout/isolation not tested |
+| RF occupied bandwidth, adjacent channel and spurious limits | report-tested sample, custom firmware equivalent not established |
+
+Request manufacturer (or qualified certification/testing specialist) confirmation
+of applicable profile, actual RadioLib output setting, antenna assumptions,
+carrier-sense method/calibration, time-limiting implementation and whether
+custom host software is within the certified design. Do not confuse the generic
+chip's output setting with actual conducted power. Do not enable RF on the basis
+of a software-only estimate or clear channel.
+
+### Changes in 001C
+
+Every admitted attempt (DATA and ACK) now has an explicit end outcome:
+cancelled before PHY start, completed, or fault. The simulation policy charges
+the full 200 ms candidate maximum on admission and never refunds it, including
+an RX race cancellation or failed PHY start. It will not admit another attempt
+while one is in flight; rest starts at the observed end, not the originally
+requested start. A late TX_DONE cannot override the host watchdog (250 ms;
+code -30008), and fault latches. Arduino builds force locked mode even when
+Simulation is requested. The independent CapPhy physical lock stays unchanged.
+
+The fixed-channel theoretical bound from 6 s minimum separation is at most
+601 intersecting bursts per arbitrary hour (120.2 s at 200 ms each), under
+the assumption that the actual hardware bound, monotonic time and startup
+quiet period are guaranteed. A saturated simulation with 200 ms duration and
+6 s rest charged 116 s during one test hour. This is a mathematical/model
+bound, not a persistent RF airtime meter, measured RF result, or compliance
+claim; reboot/fault and real timing still require verification.
+
+The existing CardputerSX1262Bench sketch is updated to show 001C and emits
+an AUDIT line on status, with PROFILE_UNVERIFIED and counters. Rebuilding
+the sketch is optional until the RF profile is established; if built, follow
+001B RX-only procedure and expect zero reservations and zero TX. No new
+hardware or repeated sensing test is required to close the outstanding
+manufacturer question.
+
+### OTA acceptance after evidence and reviewed enablement
+
+- Use two units only, matching reviewed fixed profile, IDs 101/102, E220
+  disconnected. No phone or fixed infrastructure; never use RF for emergencies.
+- First verify bounded RF power, carrier injection veto at applicable threshold,
+  maximum burst, off time, total/on-channel budget and timeout/fault/reboot
+  behavior with suitable RF instrumentation or a qualified test provider.
+- With permission/conditions established, one probe A->B then B->A. Wait
+  until guard admits each; record submitted, TX_DONE, RX and matching ACK,
+  RSSI/SNR and RTT. Turn peer off and demonstrate unconfirmed after deadline.
+- Record firmware hash, configuration, hardware marking, timestamps, environment
+  and failures. Actual over-air communication is still pending.

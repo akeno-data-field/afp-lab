@@ -8,6 +8,7 @@ const char* benchDecisionName(BenchDecision d) {
     case BenchDecision::NotRun: return "NOT_RUN";
     case BenchDecision::Warmup: return "WARMUP";
     case BenchDecision::Resting: return "RESTING";
+    case BenchDecision::InFlight: return "IN_FLIGHT";
     case BenchDecision::InvalidLength: return "LENGTH";
     case BenchDecision::Airtime: return "AIRTIME";
     case BenchDecision::SenseInvalid: return "SENSE_INVALID";
@@ -34,6 +35,7 @@ BenchDecision BenchPolicy::inspect(size_t bytes, uint64_t now) {
   lastNow_ = now;
   if (bytes < kHeaderBytes || bytes > kBenchFrameBytes)
     return decision_ = BenchDecision::InvalidLength;
+  if (inFlight_) return decision_ = BenchDecision::InFlight;
   if (now < notBefore_)
     return decision_ = attempted_ ? BenchDecision::Resting : BenchDecision::Warmup;
   airtimeUs_ = probe_.estimatedAirtimeUs(bytes);
@@ -57,12 +59,29 @@ RadioSendResult BenchPolicy::authorize(size_t bytes, uint64_t now) {
   // For the real board even a candidate-clear result cannot authorize RF.
   if (mode_ != BenchMode::Simulation) return RadioSendResult::Error;
   if (d == BenchDecision::Warmup || d == BenchDecision::Resting ||
-      d == BenchDecision::ChannelBusy) return RadioSendResult::Busy;
+      d == BenchDecision::ChannelBusy || d == BenchDecision::InFlight) return RadioSendResult::Busy;
   if (d != BenchDecision::CandidateClear) return RadioSendResult::Error;
   // Reserve on admission, even if the radio subsequently fails. No refund.
+  if (reserved_ == UINT32_MAX) { fault_ = true; return RadioSendResult::Error; }
   attempted_ = true;
+  inFlight_ = true;
   notBefore_ = now + kBenchGapMs;
   ++reserved_;
   return RadioSendResult::Accepted;
+}
+void BenchPolicy::attemptEnded(AttemptOutcome outcome, uint64_t now) {
+  if (!inFlight_ || now < lastNow_ || now > UINT64_MAX - kBenchGapMs) {
+    fault_ = true; decision_ = BenchDecision::ClockFault; return;
+  }
+  lastNow_ = now;
+  inFlight_ = false;
+  // A whole worst-case burst is charged, even if cancelled before RF.
+  // Start the quiet period from observed completion/cancellation, not admission.
+  notBefore_ = now + kBenchGapMs;
+  switch (outcome) {
+    case AttemptOutcome::Cancelled: ++cancelled_; break;
+    case AttemptOutcome::Completed: ++completed_; break;
+    case AttemptOutcome::Fault: ++faults_; fault_ = true; break;
+  }
 }
 }}

@@ -40,10 +40,14 @@ RadioSendResult Adapter::trySend(const uint8_t* bytes, size_t length,
     if (permission == RadioSendResult::Error) ++stats_.txDenied;
     return permission;
   }
-  if (phy_.receivePending()) return RadioSendResult::Busy;
+  if (phy_.receivePending()) {
+    policy_->attemptEnded(AttemptOutcome::Cancelled, nowMs);
+    return RadioSendResult::Busy;
+  }
   if (!phy_.startTransmit(bytes, length)) {
     ++stats_.txFault;
     fault();
+    policy_->attemptEnded(AttemptOutcome::Fault, nowMs);
     return RadioSendResult::Error;
   }
   txPacket_ = p;
@@ -56,12 +60,14 @@ RadioSendResult Adapter::trySend(const uint8_t* bytes, size_t length,
 void Adapter::poll(uint64_t nowMs, FrameCallback frame, EventCallback event,
                    void* context) {
   if (state_ == State::Transmitting) {
-    const auto result = phy_.txResult();
-    if (result == PollResult::None && nowMs - txStartMs_ < watchdogMs_) return;
+    const bool overdue = nowMs < txStartMs_ || nowMs - txStartMs_ >= watchdogMs_;
+    const auto result = overdue ? PollResult::Error : phy_.txResult();
+    if (result == PollResult::None) return;
     if (result != PollResult::Ready) {
       ++stats_.txFault;
-      const int error = phy_.lastError();
+      const int error = overdue ? -30008 : phy_.lastError();
       fault();
+      policy_->attemptEnded(AttemptOutcome::Fault, nowMs);
       if (event) event(Event::TxFault, txPacket_, error, nowMs, context);
       return;
     }
@@ -69,6 +75,7 @@ void Adapter::poll(uint64_t nowMs, FrameCallback frame, EventCallback event,
     if (!phy_.finishTransmit() || !phy_.startReceive()) {
       const int error = phy_.lastError();
       fault();
+      policy_->attemptEnded(AttemptOutcome::Fault, nowMs);
       if (event) {
         event(Event::TxDone, txPacket_, 0, nowMs, context);
         event(Event::PhyFault, txPacket_, error, nowMs, context);
@@ -76,6 +83,7 @@ void Adapter::poll(uint64_t nowMs, FrameCallback frame, EventCallback event,
       return;
     }
     state_ = State::Receiving;
+    policy_->attemptEnded(AttemptOutcome::Completed, nowMs);
     if (event) event(Event::TxDone, txPacket_, 0, nowMs, context);
     return;
   }

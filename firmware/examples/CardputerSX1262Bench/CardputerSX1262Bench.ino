@@ -1,4 +1,4 @@
-// 001B: on-device receive-only bench candidate. No command enables RF TX.
+// 001C preflight: on-device receive-only bench candidate. No command enables RF TX.
 #include <M5Cardputer.h>
 #include <AFPCore.h>
 #include <AFPRadioSX1262.h>
@@ -33,6 +33,11 @@ void status() {
   Serial.printf(" tx_submitted=%lu tx_done=%lu tx_denied=%lu rx=%lu error=%d\n",
     (unsigned long)radio.stats().submitted, (unsigned long)radio.stats().txDone,
     (unsigned long)radio.stats().txDenied, (unsigned long)radio.stats().rxFrames, phy.lastError());
+  Serial.printf("AUDIT gate=PROFILE_UNVERIFIED reserved=%lu completed=%lu cancelled=%lu faults=%lu reserved_us=%llu in_flight=%u next_ms=%llu\n",
+    (unsigned long)policy.reservedAttempts(), (unsigned long)policy.completedAttempts(),
+    (unsigned long)policy.cancelledAttempts(), (unsigned long)policy.faultedAttempts(),
+    (unsigned long long)policy.reservedAirtimeUs(), unsigned(policy.inFlight()),
+    (unsigned long long)policy.nextAdmissionMs());
   if (exchange) {
     const auto& s = exchange->stats();
     Serial.printf("AFP local=%u peer=%u seq=%lu status=%s attempts=%lu confirmed=%lu received=%lu unconfirmed=%lu rejected=%lu ack_tx=%lu ack_done=%lu invalid=%lu",
@@ -51,7 +56,7 @@ void draw() {
   auto& d = M5Cardputer.Display;
   d.fillScreen(0); d.setCursor(1, 1); d.setTextSize(1);
   d.setTextColor(0xffff);
-  d.println("AFP 001B / TX LOCKED");
+  d.println("AFP 001C / TX LOCKED");
   d.println(ready && radio.state() == State::Receiving ? "RADIO RX READY" : "RADIO NOT READY");
   if (exchange) {
     const auto& s = exchange->stats();
@@ -101,7 +106,7 @@ void setup() {
   auto cfg = M5.config(); M5Cardputer.begin(cfg,true);
   Serial.begin(115200); M5Cardputer.Display.setRotation(0);
   ready = phy.beginDiagnostic() && radio.begin() && policy.begin(nowMs());
-  Serial.println("AFP 001B RX-only; no RF transmit; 1/2 select, S sense, T probe, ? status");
+  Serial.println("AFP 001C preflight RX-only; no RF transmit; 1/2 select, S sense, T probe, ? status");
   draw(); status();
 }
 void loop() {
