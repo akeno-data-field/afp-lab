@@ -15,6 +15,7 @@ TARGETS = {
     "config-atom": (ATOM, "examples/E220ReadConfig"),
     "mobile": (CARDPUTER, "mobile_node"),
     "config-cardputer": (CARDPUTER, "examples/E220ReadConfig"),
+    "sx1262-rx": (CARDPUTER, "examples/CardputerSX1262Test"),
 }
 
 
@@ -28,7 +29,8 @@ def main():
     cli = [args.cli]
     if args.config_file:
         cli += ["--config-file", str(Path(args.config_file).resolve())]
-    for target in args.targets or TARGETS:
+    # Opt-in while RadioLib is not part of the existing survey CI toolchain.
+    for target in args.targets or [name for name in TARGETS if name != "sx1262-rx"]:
         fqbn, sketch = TARGETS[target]
         print(f"Building {target}: {fqbn}", flush=True)
         subprocess.run(cli + ["compile", "--fqbn", fqbn,

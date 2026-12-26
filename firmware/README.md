@@ -1,5 +1,7 @@
 # AFP Field Survey firmware
 
+For the separate Cardputer-Adv messaging experiment and receive-only SX1262 foundation, see [Mobile Messaging](MOBILE_MESSAGING.md). Survey sketches and E220 settings are unchanged.
+
 > v0.4.1: original Graph/Status, optional Cap or external GNSS with auto baud, and explicit E220 enable/disable. See [Multi-Radio Survey](MULTI_RADIO.md).
 
 > v0.4: external GPS and three radio modes. For the current fixed/mobile sketches see [Multi-Radio Survey](MULTI_RADIO.md). The material below describes the legacy v0.3 workflow and older examples.

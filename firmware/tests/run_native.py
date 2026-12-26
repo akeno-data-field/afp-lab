@@ -23,12 +23,14 @@ def main():
     survey = LIB / "AFPFieldSurvey" / "src"
     radio = LIB / "AFPRadioE220" / "src"
     mobile = LIB / "AFPCardputer" / "src"
+    sx1262 = LIB / "AFPRadioSX1262" / "src"
     flags = ["-std=c++11", "-Wall", "-Wextra", "-Werror", "-pedantic"]
     if args.sanitize:
         flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
-    for path in (core, survey, radio):
+    for path in (core, survey, radio, sx1262):
         flags += ["-I", str(path)]
     targets = {
+        "sx1262": [core / "AFPCore.cpp", sx1262 / "AFPRadioSX1262.cpp"],
         "core": [core / "AFPCore.cpp", survey / "AFPFieldSurvey.cpp"],
         "e220": [radio / "AFPRadioE220.cpp"],
         "integration": [core / "AFPCore.cpp", survey / "AFPFieldSurvey.cpp",
