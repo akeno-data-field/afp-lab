@@ -30,6 +30,8 @@ def main():
     for path in (core, survey, radio, sx1262):
         flags += ["-I", str(path)]
     targets = {
+        "sx1262_bench": [core / "AFPCore.cpp", sx1262 / "AFPRadioSX1262.cpp",
+                          sx1262 / "BenchPolicy.cpp", sx1262 / "BenchExchange.cpp"],
         "sx1262": [core / "AFPCore.cpp", sx1262 / "AFPRadioSX1262.cpp"],
         "core": [core / "AFPCore.cpp", survey / "AFPFieldSurvey.cpp"],
         "e220": [radio / "AFPRadioE220.cpp"],

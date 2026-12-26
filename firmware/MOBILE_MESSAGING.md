@@ -65,3 +65,79 @@ After the gate is cleared, the next bench stage will use IDs 101 and 102 with a 
 `python firmware/tests/run_native.py` includes `test_sx1262` and the original targets. Tested in the implementation environment: six SX1262 scenarios with g++ C++11 warnings-as-errors, ASan/UBSan (leak detection disabled because runner cannot use LeakSanitizer); core/survey, E220, E220 integration and UTC clock regression binaries passed. No Arduino CLI or ESP32 toolchain was available here: hardware build, RF tests, complete native suite (including vector checker and TinyGPS), Python regression and SD/GNSS coexistence remain unverified.
 
 M01 radio milestone is not yet met. Do not rely on experimental messaging for emergencies.
+
+## Implementation 001B — locked bench exchange candidate
+
+**RF gate remains closed.** The owner confirmed both devices bear the certification
+marking and use their original supplied antennas. This identifies the hardware
+but does not establish equivalence of this firmware to the certified RF controls.
+Report 2504A09666E-RF (pp. 16–17, 54) records 125 kHz, 5 mW, a 922–923.4 MHz
+range, emissions shorter than 400 ms, off time greater than 2 ms, hourly
+limits of 360 s per channel and 720 s overall, and carrier-sense testing.
+The report's engineering power setting is not a RadioLib dBm setting.
+The report and product page differ in stated antenna gain. Obtain manufacturer
+confirmation of the actual certified antenna/profile, conducted output, sensing
+threshold/method (including calibration) and RF timing before transmitting.
+Do not infer authorization from the candidate below.
+
+001A field evidence (owner, 2026-12-26): two units displayed the expected RX-ready
+screen; manual T attempts incremented denied, with submitted/done remaining zero
+and no error. Windows native tests passed except optional mobile/TinyGPS tests
+not run. Local commit: ea6ef79. No over-air communication was tested.
+
+001B adds the portable BenchExchange (real AFPCore, one outstanding test probe,
+no retries, local/peer IDs 101/102, random boot sequence, 4-byte diagnostic
+payload, application-specific ACK, RTT from submission, last received RSSI/SNR)
+and BenchPolicy. Unrelated frames are filtered before AFPCore can generate an
+ACK. The simulation path handles both DATA and ACK with the same admission
+policy. A matching ACK, not TX_DONE, is confirmation. This is not authentication
+or proof of reading by a person.
+
+Candidate parameters for development only:
+
+| Control | Value |
+| --- | --- |
+| Maximum AFP wire length | 32 bytes |
+| Estimated LoRa airtime ceiling | 200 ms |
+| Chip timeout candidate | 200 ms (12800 RTC ticks) |
+| Adapter watchdog | 250 ms |
+| Startup and inter-admission interval | 6 s |
+| RSSI observation | 10 ms minimum, max sample gap 2 ms |
+| Candidate threshold | -85 dBm, uncalibrated |
+
+Simulation reserves admission even if later TX fails. For one fixed channel,
+a 200 ms emission bound and 6 s spacing would nominally limit airtime to around
+120 s/hour, **if** enforced on real hardware including resets and faults.
+The hardware timeout path has not been bench-validated. Sampled RSSI is not
+continuous calibrated carrier sensing; RadioLib instantaneous RSSI has no
+independent SPI error result. A candidate-clear observation is never a permit.
+The sketch uses BenchPolicy's locked mode; CapPhy independently denies all TX.
+No serial command or keyboard action unlocks either gate. An approved profile,
+calibrated sensing, chip/host timing verification and failure/reboot measurements
+are required before an actual RF exchange.
+
+### Arduino IDE acceptance (both units, receive-only)
+
+1. Power off before fitting Cap and original antenna; disconnect E220. Keep the
+   existing board settings and libraries used for 001A, including RadioLib 7.6.0.
+   Update the installed sketchbook copy of AFPRadioSX1262 with the complete
+   repository library (avoid duplicate libraries). Open
+   `firmware/examples/CardputerSX1262Bench/CardputerSX1262Bench.ino`; Verify and
+   Upload from Arduino IDE. No CLI needed.
+2. Check LCD `AFP 001B / TX LOCKED` and `RADIO RX READY`. Use Serial Monitor
+   115200. Press 1 on A and 2 on B (or send via serial).
+3. After 6 s, press S several times, at least 1 s apart. Record decision, peak
+   RSSI, sample count, duration and gap. CANDIDATE_CLEAR, CHANNEL_BUSY or
+   SENSE_INVALID are possible; invalid readings are deliberately not trusted.
+4. Press T once on each device; verify TX REJECTED, tx_denied increments,
+   tx_submitted=0, tx_done=0, ack_tx=0 and no confirmation. Try again after 6 s.
+   Send ? for status. Reset and repeat. Do not inject RF for this test.
+5. Record the complete logs, errors, device IDs and Arduino build result. These
+   checks verify software locks and sensing diagnostics, not RF emission limits,
+   calibrated receiver sensitivity, or RF delivery.
+
+Run `python firmware/tests/run_native.py --cxx g++` on Windows after adding
+MSYS2 UCRT64 bin to PATH as in 001A. The bench test includes locked DATA/ACK,
+candidate admission boundaries, simulated bidirectional exchange with RTT,
+no-peer timeout and watchdog fault. Arduino compile and hardware RSSI sampling
+are pending; actual RF transmission remains intentionally disabled.
