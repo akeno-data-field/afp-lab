@@ -36,6 +36,11 @@ RadioSendResult Adapter::trySend(const uint8_t* bytes, size_t length,
   if (state_ == State::Transmitting || phy_.receivePending())
     return RadioSendResult::Busy;
   const auto permission = policy_->authorize(length, nowMs);
+  if (!phy_.healthy()) {
+    if (permission == RadioSendResult::Accepted) policy_->attemptEnded(AttemptOutcome::Fault, nowMs);
+    fault();
+    return RadioSendResult::Error;
+  }
   if (permission != RadioSendResult::Accepted) {
     if (permission == RadioSendResult::Error) ++stats_.txDenied;
     return permission;
@@ -85,6 +90,12 @@ void Adapter::poll(uint64_t nowMs, FrameCallback frame, EventCallback event,
     state_ = State::Receiving;
     policy_->attemptEnded(AttemptOutcome::Completed, nowMs);
     if (event) event(Event::TxDone, txPacket_, 0, nowMs, context);
+    return;
+  }
+  if (state_ == State::Receiving && !phy_.healthy()) {
+    const int error = phy_.lastError();
+    fault();
+    if (event) event(Event::PhyFault, Packet(), error, nowMs, context);
     return;
   }
   if (state_ != State::Receiving || !phy_.receivePending()) return;

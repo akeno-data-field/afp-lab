@@ -14,12 +14,11 @@
 namespace afp { namespace sx1262 {
 // RadioLib 7.6.0's normal launchMode uses no chip TX timeout. Candidate
 // bounded path uses the protected SX126x command, with the DIO2 RF switch
-// configured by begin(). This path remains unreachable with the lock below.
-// An independent hardware/timing review is required before RF use.
+// configured by begin(). A fresh sensing deadline is checked before SetTx.
 class TimedSX1262 : public SX1262 {
  public:
   explicit TimedSX1262(Module* module) : SX1262(module) {}
-  int16_t startBounded(const uint8_t* bytes, size_t length) {
+  int16_t startBounded(const uint8_t* bytes, size_t length, int64_t deadlineUs) {
     int16_t rc = standby();
     if (rc != RADIOLIB_ERR_NONE) return rc;
     RadioModeConfig_t config = {};
@@ -28,7 +27,13 @@ class TimedSX1262 : public SX1262 {
     config.transmit.addr = 0;
     rc = stageMode(RADIOLIB_RADIO_MODE_TX, &config);
     if (rc != RADIOLIB_ERR_NONE) return rc;
+    const uint16_t flags = RADIOLIB_SX126X_IRQ_TX_DONE | RADIOLIB_SX126X_IRQ_TIMEOUT;
+    rc = setDioIrqParams(flags, flags);
+    if (rc != RADIOLIB_ERR_NONE) return rc;
     getMod()->setRfSwitchState(Module::MODE_TX);
+    if (esp_timer_get_time() >= deadlineUs || digitalRead(getMod()->getGpio()) != LOW)
+      return -30009; // stale sensing or BUSY before issuing SetTx
+
     // SX126x RTC ticks are 15.625 us: 12800 ticks = 200 ms.
     return setTx(12800);
   }
@@ -41,7 +46,21 @@ class CapPhy : public Phy, public BenchProbe {
   CapPhy() : module_(kNss, kIrq, kReset, kBusy, SPI), radio_(&module_),
              expander_(0x43, 400000, &m5::In_I2C) {}
   // Receive-only diagnostic profile, NOT a certified TX configuration.
-  bool beginDiagnostic() {
+  bool beginDiagnostic() { return beginProfile(false); }
+  bool beginOtaTrial() { return beginProfile(true); }
+  bool armTrial() {
+    if (!initialized_ || !ota_) return false;
+    armedUntilUs_ = esp_timer_get_time() + int64_t(kTrialDurationMs)*1000;
+    clearUntilUs_ = 0;
+    return true;
+  }
+  void disarmTrial() { armedUntilUs_ = 0; clearUntilUs_ = 0; }
+  const SenseObservation& wideObservation() const { return wide_; }
+ private:
+  bool beginProfile(bool ota) {
+    if (initialized_) return false;
+    ota_ = ota;
+    disarmTrial();
     pinMode(kSdCs, OUTPUT); digitalWrite(kSdCs, HIGH);
     pinMode(kNss, OUTPUT); digitalWrite(kNss, HIGH);
     pinMode(kReset, OUTPUT); digitalWrite(kReset, LOW);
@@ -54,13 +73,14 @@ class CapPhy : public Phy, public BenchProbe {
     }
     digitalWrite(kReset, HIGH);
     // 3.0 V TCXO and LDO following M5Stack's Cap Arduino example.
-    if (!ok(radio_.begin(922.8f, 125.0f, 7, 5, 0x12, -9, 8, 3.0f, true)) ||
+    if (!ok(radio_.begin(kTrialTxMHz, kTrialTxBandwidth, 7, 5, 0x12, ota ? kTrialPowerDbm : -9, 8, 3.0f, true)) ||
         !ok(radio_.setCRC(2))) {
       stop(); return false;
     }
     initialized_ = true;
     return true;
   }
+ public:
   bool startReceive() override {
     return initialized_ && ok(radio_.startReceive());
   }
@@ -91,10 +111,44 @@ class CapPhy : public Phy, public BenchProbe {
     const auto us = radio_.getTimeOnAir(bytes);
     return us > 0 && us <= kBenchAirtimeUs ? static_cast<uint32_t>(us) : 0;
   }
-  // RX-only sampled RSSI. This is an observation, not calibrated carrier
-  // sense. RadioLib returns no independent SPI status for getRSSI(false).
-  // Never enter TX from this routine. Discard a run with long sample gaps.
+  // Diagnostic keeps the original LoRa RX bandwidth. OTA uses a 250 kHz
+  // observation over the nominal 200 kHz channel, then restores 125 kHz and
+  // repeats immediately. A busy or invalid observation never permits TX.
   SenseObservation sense() override {
+    clearUntilUs_ = 0;
+    wide_ = SenseObservation();
+    if (!ota_) return sampleRssi();
+    if (!initialized_) return wide_;
+    if (receivePending()) { wide_.state = SenseState::Busy; return wide_; }
+    if (!switchBandwidth(kTrialSenseBandwidth)) { stop(); return wide_; }
+    wide_ = sampleRssi();
+    const int64_t wideEnd = esp_timer_get_time();
+    // Always restore RX profile, including after busy/invalid wide sensing.
+    if (!switchBandwidth(kTrialTxBandwidth)) {
+      wide_.state = SenseState::Invalid; stop(); return wide_;
+    }
+    if (wide_.state != SenseState::Clear) return wide_;
+    auto narrow = sampleRssi();
+    if (narrow.state != SenseState::Clear) return narrow;
+    if (wide_.peakDbm > narrow.peakDbm) narrow.peakDbm = wide_.peakDbm;
+    const int64_t narrowEnd = esp_timer_get_time();
+    // Enforce a short upper bound from both measurements to SetTx. These
+    // margins are engineering choices, not certified RF timing measurements.
+    const int64_t wideDeadline = wideEnd + 30000;
+    const int64_t narrowDeadline = narrowEnd + 5000;
+    clearUntilUs_ = wideDeadline < narrowDeadline ? wideDeadline : narrowDeadline;
+    if (clearUntilUs_ > armedUntilUs_) clearUntilUs_ = armedUntilUs_;
+    return narrow;
+  }
+ private:
+  bool switchBandwidth(float bandwidth) {
+    if (!ok(radio_.standby()) || !ok(radio_.setBandwidth(bandwidth)) ||
+        !ok(radio_.startReceive())) return false;
+    // Allow receiver / RSSI settling, then sample for the full dwell.
+    delayMicroseconds(2000);
+    return true;
+  }
+  SenseObservation sampleRssi() {
     SenseObservation o;
     if (!initialized_) return o;
     const int64_t start = esp_timer_get_time();
@@ -102,7 +156,10 @@ class CapPhy : public Phy, public BenchProbe {
     o.peakDbm = -128.0f;
     while (true) {
       if (receivePending()) { o.state = SenseState::Busy; return o; }
-      const float value = radio_.getRSSI(false);
+      uint8_t raw = 0;
+      if (!ok(module_.SPIreadStream(RADIOLIB_SX126X_CMD_GET_RSSI_INST, &raw, 1)) ||
+          raw == 0 || raw == 255) return o;
+      const float value = -0.5f * raw;
       const int64_t now = esp_timer_get_time();
       if (now < prior || now - prior > kBenchMaxSampleGapUs ||
           now - start > 30000 || !isfinite(value) ||
@@ -122,15 +179,18 @@ class CapPhy : public Phy, public BenchProbe {
       delayMicroseconds(500);
     }
   }
-  // TX lifecycle is implemented but locked independently of Adapter's null
-  // policy. Do not enable before the approved profile and timing/carrier-sense
-  // implementation are reviewed and independently tested.
+ public:
+  // The diagnostic constructor still cannot transmit. The trial path requires
+  // explicit arming and a fresh, one-use wide+narrow sensing result.
   bool startTransmit(const uint8_t* bytes, size_t length) override {
-    if (!initialized_ || !kPhysicalTxEnabled) {
+    const int64_t deadline = clearUntilUs_;
+    clearUntilUs_ = 0;
+    const int64_t now = esp_timer_get_time();
+    if (!initialized_ || !ota_ || now >= armedUntilUs_ || now >= deadline) {
       error_ = -30004; return false;
     }
     if (!estimatedAirtimeUs(length)) { error_ = -30007; return false; }
-    return ok(radio_.startBounded(bytes, length));
+    return ok(radio_.startBounded(bytes, length, deadline));
   }
   PollResult txResult() override {
     if (!initialized_) return PollResult::Error;
@@ -147,10 +207,14 @@ class CapPhy : public Phy, public BenchProbe {
     // Hold hardware in reset even if SPI commands fail. No automatic recovery.
     pinMode(kReset, OUTPUT); digitalWrite(kReset, LOW);
     initialized_ = false;
+    disarmTrial();
   }
   int lastError() const override { return error_; }
+  bool healthy() const override { return initialized_; }
  private:
-  static constexpr bool kPhysicalTxEnabled = false;
+  bool ota_ = false;
+  int64_t armedUntilUs_ = 0, clearUntilUs_ = 0;
+  SenseObservation wide_;
   Module module_;
   TimedSX1262 radio_;
   m5::PI4IOE5V6408_Class expander_;

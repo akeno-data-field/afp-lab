@@ -214,3 +214,83 @@ manufacturer question.
   RSSI/SNR and RTT. Turn peer off and demonstrate unconfirmed after deadline.
 - Record firmware hash, configuration, hardware marking, timestamps, environment
   and failures. Actual over-air communication is still pending.
+
+## Implementation 001C — OTA trial
+
+This section supersedes the preflight-only gate for the **new**
+`CardputerSX1262OTA` example. The owner requested implementation within
+the certified RF operating envelope, not reproduction of the certification
+test's engineering mode. This is a fixed low-power *experimental* profile,
+not a new certification or verified RF conformance result. Existing survey,
+E220, RX-only test and preflight examples remain separate and disarmed.
+
+| Setting | OTA trial |
+| --- | --- |
+| Channel / modulation | 922.8 MHz, LoRa 125 kHz |
+| Nominal RadioLib TX setting | 0 dBm (1 mW nominal; actual conducted power unmeasured) |
+| SF / CR / header / CRC | 7 / 4/5 / explicit / CRC enabled |
+| Sync / preamble | 0x12 / 8 |
+| Sensing | 250 kHz RX then 125 kHz RX, each >=10 ms, -85 dBm candidate threshold, max sample gap 2 ms |
+| TX bound | chip timer 200 ms, host watchdog 250 ms, 32-byte AFP wire cap |
+| Silence | >=6 s after observed attempt end; same quiet interval after boot |
+| Trial limits | boots disarmed, explicit local arm, 5 min per arm, 20 reservations per boot, no automatic DATA retries |
+
+Report 2504A09666E-RF pp.5–6, 16–17, 23–24, 54 records 125 kHz rated 5 mW,
+922.8 MHz tested, burst <400 ms, off >2 ms, hourly per-channel <360 s and total
+<720 s. It describes carrier-sense testing with a -80 dBm unmodulated signal.
+[ARIB STD-T108 v1.4, Part 2 §3.4.2](https://www.arib.or.jp/english/html/overview/doc/5-STD-T108v1_4-E1.pdf#page=64)
+describes sensing over constituent unit channels at -80 dBm and a minimum
+128 us dwell; this trial does not use carrier-sense exemptions for low power
+or ACK. The trial intentionally selects a smaller nominal output and a fixed
+channel. Actual output, antenna pairing, permitted configuration and effective
+receiver bandwidth/threshold must be within applicable certification and
+operating conditions. The earlier manufacturer's engineering level need not
+be reproduced if operation is within that envelope; no manufacturer response
+is assumed. No independent RF conformance certification was performed.
+
+The two stage observations use checked SPI RSSI reads (0/255 rejected).
+250 kHz nominal sensing spans the 200 kHz unit channel; normal packet RX
+returns to 125 kHz, then repeats the check. Bandwidth switches temporarily
+interrupt normal packet reception. Both must be clear before initiating TX.
+The one-use physical permission expires at the earlier of 30 ms after
+wide sensing, 5 ms after narrow sensing, and the arm deadline. Timeout IRQ
+is mapped to DIO1; stageMode then SetTx(12800) prevents an unlimited TX
+timeout. A stale condition or SPI/PHY error denies or faults; no manual
+setting bypasses the sensing/pacing guard. Timing and sensing margins are
+engineering choices, not calibrated detector results. Source: [RadioLib 7.6.0](https://github.com/jgromes/RadioLib/tree/7.6.0)
+and [SX1262 datasheet](https://cdn.sparkfun.com/assets/6/b/5/1/4/SX1262_datasheet.pdf)
+(SetTx timeout, 15.625 us tick). The 6 s spacing and 200 ms bound are
+conservative; 20 admissions charge at most 4 s in one boot. Reboot is
+not a way to bypass the quiet interval. No stored location or private payload.
+
+### Bench acceptance (Arduino IDE, new sketch)
+
+1. Copy, never move, the updated AFPRadioSX1262 directory into the existing
+   Arduino sketchbook libraries. Verify and upload
+   `firmware/examples/CardputerSX1262OTA/CardputerSX1262OTA.ino` on each unit.
+   Keep RadioLib 7.6.0 and original antennas, with E220 disconnected.
+2. Boot both; select 1 (101) on unit A and 2 (102) on B. Screen DISARMED,
+   RX READY. T before arm must not send. S reports WIDE and BENCH; if invalid
+   or busy, don't force transmission. TX counters zero at this point.
+3. RF trial is conditional on applicable certified operating conditions;
+   verify actual power, sensing performance and timing using appropriate
+   RF instrumentation/controlled test environment as needed. This implementation
+   is ready for an initial exchange but host tests alone do not validate RF.
+   Do not operate if these conditions cannot be met.
+4. In the appropriate environment, A arms each unit for up to five minutes.
+   T on unit A requests one test probe (101->102). Expected A TX_DONE, then
+   ACK RECEIVED; B shows received=1 and ack_done=1. Record both logs,
+   RTT/RSSI/SNR. Wait at least six seconds after the last TX before reverse
+   direction T on B. The guard automatically defers busy/resting channels.
+5. When ready, turn B off (or disarm using X), T on A and wait for the
+   20-second ACK timeout once submitted. Expect UNCONFIRMED, not delivered.
+   X disarms; a current bounded packet can finish, no further admission.
+6. Stop on PHY fault (including -30009 stale sensing before SetTx,
+   -30008 host watchdog), invalid sensing repeated, or unexpected TX.
+   Record logs, do not weaken controls to obtain a successful result.
+   No emergency communication use.
+
+11 host bench scenarios, two embedded-policy (host macro) scenarios, original
+six SX1262 regressions, and baseline core/E220/UTC regressions tested. Arduino
+compile, measured power, carrier detector response and actual on-air trial
+remain to be verified.

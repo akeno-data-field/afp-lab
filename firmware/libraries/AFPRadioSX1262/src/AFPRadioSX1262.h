@@ -27,6 +27,7 @@ class Phy {
   virtual bool finishTransmit() = 0;
   virtual void stop() = 0;
   virtual int lastError() const = 0;
+  virtual bool healthy() const { return true; }
 };
 
 // No production policy is supplied in Implementation 001. A future reviewed

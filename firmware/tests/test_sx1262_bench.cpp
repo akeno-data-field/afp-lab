@@ -184,4 +184,53 @@ int main() {
     assert(x.state()==ExchangeState::Unconfirmed);
     std::cout<<"PASS late TX_DONE cannot override watchdog\n";
   }
+
+  {
+    Probe p; BenchPolicy g(p,BenchMode::Trial);
+    assert(g.begin(0));
+    assert(g.authorize(17,6000)==RadioSendResult::Error && p.calls==0);
+    assert(g.decision()==BenchDecision::NotArmed && g.armTrial(6000));
+    for (uint64_t t=6000; t<6000+kTrialMaxAttempts*6200; t+=6200) {
+      assert(g.authorize(17,t)==RadioSendResult::Accepted);
+      g.attemptEnded(AttemptOutcome::Completed,t+200);
+    }
+    assert(g.reservedAttempts()==kTrialMaxAttempts);
+    assert(!g.armTrial(140000) && !g.trialArmed(140000));
+    assert(g.authorize(17,140000)==RadioSendResult::Error);
+    assert(g.decision()==BenchDecision::TrialLimit);
+    std::cout<<"PASS OTA trial disarmed on boot and capped at 20 attempts per boot\n";
+  }
+  {
+    Probe p; BenchPolicy g(p,BenchMode::Trial); assert(g.begin(0));
+    assert(g.armTrial(0));
+    assert(g.authorize(17,5999)==RadioSendResult::Busy);
+    g.disarmTrial();
+    assert(g.authorize(17,6000)==RadioSendResult::Error);
+    assert(g.armTrial(6000));
+    p.measurement.state=SenseState::Busy;
+    assert(g.authorize(17,6000)==RadioSendResult::Busy);
+    p.measurement.state=SenseState::Invalid;
+    assert(g.authorize(17,6000)==RadioSendResult::Error);
+    p.measurement.state=SenseState::Clear;
+    assert(g.authorize(17,306000)==RadioSendResult::Error);
+    assert(g.reservedAttempts()==0);
+    std::cout<<"PASS OTA trial warmup, disarm, busy, invalid and expiry\n";
+  }
+  {
+    Probe pa,pb; BenchPolicy ga(pa,BenchMode::Trial),gb(pb,BenchMode::Trial);
+    Fake fa,fb; Adapter a(fa,&ga,250),b(fb,&gb,250);
+    assert(a.begin()&&b.begin()&&ga.begin(0)&&gb.begin(0));
+    BenchExchange x(a,101,102,12),y(b,102,101,42);
+    assert(ga.armTrial(6000)&&gb.armTrial(6000));
+    assert(x.request(6000));x.update(6000);complete(fa,fb,a,b,x,y,6060);
+    y.update(6160);complete(fb,fa,b,a,y,x,6220);
+    assert(x.state()==ExchangeState::Confirmed && x.stats().rttMs==220);
+    assert(y.stats().ackDone==1 && ga.reservedAttempts()==1 && gb.reservedAttempts()==1);
+    // Disarmed peer cannot automatically transmit an ACK.
+    gb.disarmTrial();
+    assert(x.request(13000));x.update(13000);complete(fa,fb,a,b,x,y,13060);
+    y.update(13160);assert(fb.starts==1);
+    x.update(33000);assert(x.state()==ExchangeState::Unconfirmed);
+    std::cout<<"PASS OTA mode DATA/ACK and disarmed peer withholding ACK\n";
+  }
 }

@@ -15,6 +15,8 @@ const char* benchDecisionName(BenchDecision d) {
     case BenchDecision::ChannelBusy: return "CHANNEL_BUSY";
     case BenchDecision::CandidateClear: return "CANDIDATE_CLEAR";
     case BenchDecision::ClockFault: return "CLOCK_FAULT";
+    case BenchDecision::NotArmed: return "NOT_ARMED";
+    case BenchDecision::TrialLimit: return "TRIAL_LIMIT";
   }
   return "UNKNOWN";
 }
@@ -23,6 +25,14 @@ bool BenchPolicy::begin(uint64_t now) {
   started_ = true;
   lastNow_ = now;
   notBefore_ = now + kBenchGapMs;
+  return true;
+}
+bool BenchPolicy::armTrial(uint64_t now) {
+  if (mode_ != BenchMode::Trial || !started_ || fault_ || inFlight_ ||
+      now < lastNow_ || now > UINT64_MAX-kTrialDurationMs ||
+      reserved_ >= kTrialMaxAttempts) return false;
+  lastNow_ = now;
+  armedUntil_ = now+kTrialDurationMs;
   return true;
 }
 BenchDecision BenchPolicy::inspect(size_t bytes, uint64_t now) {
@@ -55,9 +65,19 @@ BenchDecision BenchPolicy::inspect(size_t bytes, uint64_t now) {
   return decision_ = BenchDecision::CandidateClear;
 }
 RadioSendResult BenchPolicy::authorize(size_t bytes, uint64_t now) {
+  if (mode_ == BenchMode::Trial) {
+    if (now < lastNow_) {
+      fault_ = true; decision_ = BenchDecision::ClockFault; return RadioSendResult::Error;
+    }
+    if (reserved_ >= kTrialMaxAttempts) {
+      decision_ = BenchDecision::TrialLimit; return RadioSendResult::Error;
+    }
+    if (!trialArmed(now)) {
+      decision_ = BenchDecision::NotArmed; return RadioSendResult::Error;
+    }
+  }
   const auto d = inspect(bytes, now);
-  // For the real board even a candidate-clear result cannot authorize RF.
-  if (mode_ != BenchMode::Simulation) return RadioSendResult::Error;
+  if (mode_ == BenchMode::Locked) return RadioSendResult::Error;
   if (d == BenchDecision::Warmup || d == BenchDecision::Resting ||
       d == BenchDecision::ChannelBusy || d == BenchDecision::InFlight) return RadioSendResult::Busy;
   if (d != BenchDecision::CandidateClear) return RadioSendResult::Error;

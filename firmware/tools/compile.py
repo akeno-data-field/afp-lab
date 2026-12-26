@@ -16,6 +16,7 @@ TARGETS = {
     "mobile": (CARDPUTER, "mobile_node"),
     "config-cardputer": (CARDPUTER, "examples/E220ReadConfig"),
     "sx1262-rx": (CARDPUTER, "examples/CardputerSX1262Test"),
+    "sx1262-ota": (CARDPUTER, "examples/CardputerSX1262OTA"),
     "sx1262-bench": (CARDPUTER, "examples/CardputerSX1262Bench"),
 }
 

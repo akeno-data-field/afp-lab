@@ -10,7 +10,13 @@ constexpr uint32_t kBenchAirtimeUs = 200000;
 constexpr uint64_t kBenchGapMs = 6000;
 constexpr uint32_t kBenchSenseUs = 10000;
 constexpr uint32_t kBenchMaxSampleGapUs = 2000;
-constexpr float kBenchSenseDbm = -85.0f; // conservative diagnostic threshold, NOT calibrated
+constexpr float kBenchSenseDbm = -85.0f; // margin relative to -80 dBm; not calibrated
+constexpr uint64_t kTrialDurationMs = 300000;
+constexpr uint32_t kTrialMaxAttempts = 20;
+constexpr float kTrialTxMHz = 922.8f;
+constexpr float kTrialTxBandwidth = 125.0f;
+constexpr float kTrialSenseBandwidth = 250.0f;
+constexpr int8_t kTrialPowerDbm = 0;
 
 enum class SenseState : uint8_t { Clear, Busy, Invalid };
 struct SenseObservation {
@@ -29,23 +35,30 @@ class BenchProbe {
 };
 enum class BenchDecision : uint8_t {
   NotRun, Warmup, Resting, InFlight, InvalidLength, Airtime, SenseInvalid, ChannelBusy,
-  CandidateClear, ClockFault
+  CandidateClear, ClockFault, NotArmed, TrialLimit
 };
 const char* benchDecisionName(BenchDecision decision);
 
-// Mode::Simulation is for a fake PHY, never for RF use. No RF-permit mode exists.
-enum class BenchMode : uint8_t { Locked, Simulation };
+// Simulation cannot authorize RF on embedded builds. Trial is opt-in, fixed
+// profile, and requires a deliberate local arm; never use as a compliance claim.
+enum class BenchMode : uint8_t { Locked, Simulation, Trial };
 class BenchPolicy : public TxPolicy {
  public:
   explicit BenchPolicy(BenchProbe& probe, BenchMode mode = BenchMode::Locked)
       : probe_(probe), mode_(
 #ifdef ARDUINO
-          BenchMode::Locked
+          mode == BenchMode::Simulation ? BenchMode::Locked : mode
 #else
           mode
 #endif
         ) { (void)mode; }
   bool begin(uint64_t nowMs);
+  bool armTrial(uint64_t nowMs);
+  void disarmTrial() { armedUntil_ = 0; }
+  bool trialArmed(uint64_t nowMs) const {
+    return mode_ == BenchMode::Trial && started_ && !fault_ && nowMs >= lastNow_ &&
+           nowMs < armedUntil_ && reserved_ < kTrialMaxAttempts;
+  }
   BenchDecision inspect(size_t frameBytes, uint64_t nowMs);
   RadioSendResult authorize(size_t frameBytes, uint64_t nowMs) override;
   void attemptEnded(AttemptOutcome, uint64_t nowMs) override;
@@ -63,7 +76,7 @@ class BenchPolicy : public TxPolicy {
   BenchProbe& probe_;
   const BenchMode mode_;
   bool started_ = false, fault_ = false, attempted_ = false, inFlight_ = false;
-  uint64_t lastNow_ = 0, notBefore_ = 0;
+  uint64_t lastNow_ = 0, notBefore_ = 0, armedUntil_ = 0;
   uint32_t reserved_ = 0, airtimeUs_ = 0;
   uint32_t completed_ = 0, cancelled_ = 0, faults_ = 0;
   BenchDecision decision_ = BenchDecision::NotRun;
