@@ -17,6 +17,7 @@ const char* benchDecisionName(BenchDecision d) {
     case BenchDecision::ClockFault: return "CLOCK_FAULT";
     case BenchDecision::NotArmed: return "NOT_ARMED";
     case BenchDecision::TrialLimit: return "TRIAL_LIMIT";
+    case BenchDecision::HourLimit: return "HOUR_LIMIT";
   }
   return "UNKNOWN";
 }
@@ -28,11 +29,11 @@ bool BenchPolicy::begin(uint64_t now) {
   return true;
 }
 bool BenchPolicy::armTrial(uint64_t now) {
-  if (mode_ != BenchMode::Trial || !started_ || fault_ || inFlight_ ||
+  if ((mode_ != BenchMode::Trial && mode_ != BenchMode::FieldTrial) || !started_ || fault_ || inFlight_ ||
       now < lastNow_ || now > UINT64_MAX-kTrialDurationMs ||
-      reserved_ >= kTrialMaxAttempts) return false;
+      (mode_ == BenchMode::Trial && reserved_ >= kTrialMaxAttempts)) return false;
   lastNow_ = now;
-  armedUntil_ = now+kTrialDurationMs;
+  armedUntil_ = mode_ == BenchMode::FieldTrial ? UINT64_MAX : now+kTrialDurationMs;
   return true;
 }
 BenchDecision BenchPolicy::inspect(size_t bytes, uint64_t now) {
@@ -65,16 +66,22 @@ BenchDecision BenchPolicy::inspect(size_t bytes, uint64_t now) {
   return decision_ = BenchDecision::CandidateClear;
 }
 RadioSendResult BenchPolicy::authorize(size_t bytes, uint64_t now) {
-  if (mode_ == BenchMode::Trial) {
+  if (mode_ == BenchMode::Trial || mode_ == BenchMode::FieldTrial) {
     if (now < lastNow_) {
       fault_ = true; decision_ = BenchDecision::ClockFault; return RadioSendResult::Error;
     }
-    if (reserved_ >= kTrialMaxAttempts) {
+    if (mode_ == BenchMode::Trial && reserved_ >= kTrialMaxAttempts) {
       decision_ = BenchDecision::TrialLimit; return RadioSendResult::Error;
     }
     if (!trialArmed(now)) {
       decision_ = BenchDecision::NotArmed; return RadioSendResult::Error;
     }
+  }
+  if (mode_ == BenchMode::FieldTrial) {
+    while(hourCount_ && now>=hour_[hourFirst_] && now-hour_[hourFirst_]>=kFieldWindowMs) {
+      hourFirst_=(hourFirst_+1)%kFieldMaxAttempts;--hourCount_;
+    }
+    if(hourCount_>=kFieldMaxAttempts) {decision_=BenchDecision::HourLimit;return RadioSendResult::Busy;}
   }
   const auto d = inspect(bytes, now);
   if (mode_ == BenchMode::Locked) return RadioSendResult::Error;
@@ -87,6 +94,9 @@ RadioSendResult BenchPolicy::authorize(size_t bytes, uint64_t now) {
   inFlight_ = true;
   notBefore_ = now + kBenchGapMs;
   ++reserved_;
+  if(mode_==BenchMode::FieldTrial) {
+    hour_[(hourFirst_+hourCount_)%kFieldMaxAttempts]=now;++hourCount_;
+  }
   return RadioSendResult::Accepted;
 }
 void BenchPolicy::attemptEnded(AttemptOutcome outcome, uint64_t now) {

@@ -48,9 +48,9 @@ class CapPhy : public Phy, public BenchProbe {
   // Receive-only diagnostic profile, NOT a certified TX configuration.
   bool beginDiagnostic() { return beginProfile(false); }
   bool beginOtaTrial() { return beginProfile(true); }
-  bool armTrial() {
+  bool armTrial(bool continuous=false) {
     if (!initialized_ || !ota_) return false;
-    armedUntilUs_ = esp_timer_get_time() + int64_t(kTrialDurationMs)*1000;
+    armedUntilUs_ = continuous ? INT64_MAX : esp_timer_get_time() + int64_t(kTrialDurationMs)*1000;
     clearUntilUs_ = 0;
     return true;
   }

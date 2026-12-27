@@ -24,12 +24,22 @@ def main():
     radio = LIB / "AFPRadioE220" / "src"
     mobile = LIB / "AFPCardputer" / "src"
     sx1262 = LIB / "AFPRadioSX1262" / "src"
+    messaging = LIB / "AFPMobileMessaging" / "src"
     flags = ["-std=c++11", "-Wall", "-Wextra", "-Werror", "-pedantic"]
     if args.sanitize:
         flags += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-g"]
-    for path in (core, survey, radio, sx1262):
+    for path in (core, survey, radio, sx1262, messaging):
         flags += ["-I", str(path)]
     targets = {
+        "mobile_log": [],
+        "mobile_sd": [],
+        "mobile_gnss": [core / "AFPCore.cpp", messaging / "AFPMobileMessaging.cpp"],
+        "mobile_display": [],
+        "mobile_ux": [core / "AFPCore.cpp", messaging / "AFPMobileMessaging.cpp",
+                      messaging / "Romaji.cpp"],
+        "mobile_messaging": [core / "AFPCore.cpp", sx1262 / "AFPRadioSX1262.cpp",
+                             sx1262 / "BenchPolicy.cpp", messaging / "AFPMobileMessaging.cpp",
+                             messaging / "Romaji.cpp"],
         "sx1262_embedded_lock": [sx1262 / "BenchPolicy.cpp"],
         "sx1262_bench": [core / "AFPCore.cpp", sx1262 / "AFPRadioSX1262.cpp",
                           sx1262 / "BenchPolicy.cpp", sx1262 / "BenchExchange.cpp"],
@@ -43,6 +53,8 @@ def main():
     for name, sources in targets.items():
         executable = build / ("test_" + name + suffix)
         target_flags = flags + (["-DARDUINO=10819"] if name == "sx1262_embedded_lock" else [])
+        if name == "mobile_sd":
+            target_flags += ["-I", str(FW / "tests" / "mobile_log_stubs")]
         subprocess.run([args.cxx] + target_flags + [str(p) for p in sources] +
                        [str(FW / "tests" / ("test_" + name + ".cpp")),
                         "-o", str(executable)], check=True, cwd=ROOT)

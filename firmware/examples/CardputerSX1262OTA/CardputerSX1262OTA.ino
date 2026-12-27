@@ -123,7 +123,7 @@ void setup() {
   auto cfg = M5.config(); M5Cardputer.begin(cfg,true);
   Serial.begin(115200); M5Cardputer.Display.setRotation(0);
   ready = phy.beginOtaTrial() && radio.begin() && policy.begin(nowMs());
-  Serial.println("AFP 001C OTA fixed 922.8 MHz BW125 SF7 CR4/5 nominal 0 dBm; boots disarmed; 1/2 select A arm X off S sense T probe ? status");
+  Serial.printf("AFP 001C OTA fixed 922.8 MHz BW125 SF7 CR4/5 nominal %d dBm; boots disarmed; 1/2 select A arm X off S sense T probe ? status\n",int(kTrialPowerDbm));
   draw(); status();
 }
 void loop() {

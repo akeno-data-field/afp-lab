@@ -9,6 +9,12 @@
 using namespace afp;
 using namespace afp::sx1262;
 
+static_assert(kTrialPowerDbm==5,"reviewed nominal TX setting");
+static_assert(kTrialTxMHz==922.8f && kTrialTxBandwidth==125.0f && kTrialSenseBandwidth==250.0f,"fixed channel and bandwidths");
+static_assert(kBenchGapMs==6000 && kBenchAirtimeUs==200000 && kBenchFrameBytes==32,"unchanged RF guard");
+static_assert(kBenchSenseUs==10000 && kBenchMaxSampleGapUs==2000 && kBenchSenseDbm==-85.0f,"unchanged sensing guard");
+static_assert(kFieldMaxAttempts==600 && kFieldWindowMs==3600000,"unchanged rolling budget");
+
 struct Probe : BenchProbe {
   uint32_t us = 60000;
   SenseObservation measurement;
@@ -233,4 +239,25 @@ int main() {
     x.update(33000);assert(x.state()==ExchangeState::Unconfirmed);
     std::cout<<"PASS OTA mode DATA/ACK and disarmed peer withholding ACK\n";
   }
+  {
+    Probe p;BenchPolicy g(p,BenchMode::FieldTrial);
+    assert(g.begin(0)&&!g.trialArmed(0)&&g.armTrial(0));
+    // Saturate 600 cancelled zero-duration reservations (worst case charge).
+    for(uint64_t t=6000;t<=3600000;t+=6000) {
+      assert(g.authorize(17,t)==RadioSendResult::Accepted);
+      g.attemptEnded(AttemptOutcome::Cancelled,t);
+    }
+    assert(g.trialArmed(3600000)&&g.reservedAttempts()==600&&g.hourAttempts(3600000)==600);
+    assert(g.authorize(17,3600001)==RadioSendResult::Busy&&g.decision()==BenchDecision::HourLimit);
+    assert(g.trialArmed(3600001));
+    assert(g.authorize(17,3606000)==RadioSendResult::Accepted);
+    g.attemptEnded(AttemptOutcome::Completed,3606200);
+    g.disarmTrial();assert(!g.trialArmed(3612200));
+    assert(g.armTrial(3612200)&&g.hourAttempts(3612200)==599);
+    assert(g.authorize(17,3612200)==RadioSendResult::Accepted);
+    g.attemptEnded(AttemptOutcome::Fault,3612400);
+    assert(!g.trialArmed(3618400)&&!g.armTrial(3618400));
+    std::cout<<"PASS field arm persists beyond 5min/20 attempts, rolling hour, manual disarm and fault latch\n";
+  }
+
 }

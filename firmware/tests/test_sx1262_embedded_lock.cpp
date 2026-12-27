@@ -33,4 +33,11 @@ int main() {
   trial.disarmTrial();
   assert(trial.authorize(17,12200)==RadioSendResult::Error);
   std::cout<<"PASS Arduino trial needs explicit arm, disarm denies subsequent TX\n";
+  BenchPolicy field(probe,BenchMode::FieldTrial);
+  assert(field.begin(0)&&!field.trialArmed(0)&&field.armTrial(0));
+  assert(field.trialArmed(360000));
+  assert(field.authorize(17,360000)==RadioSendResult::Accepted);
+  field.attemptEnded(AttemptOutcome::Completed,360200);
+  field.disarmTrial();assert(field.authorize(17,366200)==RadioSendResult::Error);
+  std::cout<<"PASS Arduino field trial remains explicitly armed, manual stop denies TX\n";
 }
