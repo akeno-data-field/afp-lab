@@ -1,5 +1,7 @@
 # AFP Field Survey firmware
 
+For the separate Cardputer-Adv messaging experiment and receive-only SX1262 foundation, see [Mobile Messaging](MOBILE_MESSAGING.md). Survey sketches and E220 settings are unchanged. For the current Japan-specific SX1262 profile, comparison and verification limits, see [Radio Design for Operation in Japan](JP_RADIO_DESIGN.md).
+
 > v0.4.1: original Graph/Status, optional Cap or external GNSS with auto baud, and explicit E220 enable/disable. See [Multi-Radio Survey](MULTI_RADIO.md).
 
 > v0.4: external GPS and three radio modes. For the current fixed/mobile sketches see [Multi-Radio Survey](MULTI_RADIO.md). The material below describes the legacy v0.3 workflow and older examples.
@@ -187,6 +189,12 @@ python -m unittest -v
 python -m afp_lab.lab --out experiments/regression
 ```
 
-最初のコマンドは `g++` が必要です。TinyGPSPlusには実際の1.0.3ソースを指定します。指定しなければGNSS・SD・UIのテストは実行されず、その旨を表示します。SDと表示・キー入力はホスト上では模擬IOです。任意で `--sanitize` を付けてASan / UBSanを使えます。
+最初のコマンドは `g++` が必要です。TinyGPSPlusには実際の1.0.3ソースを指定します。指定しなければ既存TinyGPSPlus依存の移動局サービステストのみ省略されます。メッセージングのGNSS・SD・UIテストは実行されます。SDと表示・キー入力はホスト上では模擬IOです。任意で `--sanitize` を付けてASan / UBSanを使えます。
 
 [firmware.yml](../.github/workflows/firmware.yml) も同じバージョンの依存関係でホストテストと全5ターゲットのコンパイルを行います。実機での測定結果は、ソフトウェアテストの結果と区別して記録します。
+
+**M01 Mobile Messaging:** the separate experimental Cardputer-Adv + Cap LoRa-1262
+sketch uses real GNSS or explicitly selected simulated positions and three
+standalone views (position, message, settings). Rev.4 provides automatic position sharing (15 s target) enabled after successful ID selection/arm, north-up trails with immediate hysteretic inward zoom, audible message notices, a 50-on keyboard, explicit retry and wait progress. Rev.5 updates the shared SX1262 nominal TX setting to +5 dBm without changing other guards. It requires microSD
+for transmit and logs private diagnostic data. See
+[MOBILE_MESSAGING.md](MOBILE_MESSAGING.md#implementations-002006--standalone-messaging-and-real-gnss).
